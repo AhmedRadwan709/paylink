@@ -1,4 +1,4 @@
-﻿name: PayLink CI
+﻿name: CI
 
 on:
   push:
@@ -9,8 +9,10 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -23,11 +25,10 @@ jobs:
           pip install -r requirements.txt
 
       - name: Lint
-        run: |
-          python -m ruff check . || python -m flake8 .
+        run: python -m ruff check .
 
       - name: Verify app imports cleanly
         run: python -c "from app.main import app; print('App loaded successfully')"
 
       - name: Run tests
-        run: pytest
+        run: pytest 
