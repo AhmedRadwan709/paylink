@@ -3,3 +3,6 @@ uvicorn[standard]
 psycopg2-binary
 sqlalchemy
 pydantic-settings
+pytest
+httpx
+ruff
