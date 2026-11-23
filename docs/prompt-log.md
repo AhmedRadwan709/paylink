@@ -8,6 +8,9 @@
 | 4 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P4a below | Wrote 10 user stories (US-11 to US-20) for FR-8 to FR-13 and FR-18, tagged hard cases 1, 2, 3, 4 and 6, and listed 15 open questions. | Wrong in parts, improved the prompt (see entry 5): US-18 let an Unknown payment become Failed when the biller "did not receive it", which is not in the 2.5 table and could refund money the biller received; it put hard case 6 in US-18 although it belongs to FR-14; one criterion had no When; US-14 used the support employee with a benefit from FR-20. I also removed a duplicate rule (US-15 c3) and moved hard case 4 to US-15. Kept 6 questions, rejected 6 that the brief answers (FR-17, FR-19, FR-21, FR-22, FR-23, FR-26, FR-27, section 2.6). |
 | 5 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P4b below | Rewrote US-14 with PayLink management as the actor and US-18 following the 2.5 table, with hard case 6 removed. | Accepted: checked both stories against the 2.5 table line by line; all transitions match and every criterion has Given, When and Then. |
 | 6 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P5 below | Wrote 7 user stories (US-21 to US-27) for FR-14 and FR-15: callbacks, duplicates, one per biller, an adapter story and an optional NetCo story; listed 11 open questions. | Fixed: removed a 10-second timeout for TopUpNet's "accepted" reply because the brief gives the timeout only for live billers and the AI asked the same thing in its own questions; merged the TopUpNet story into US-21 because it repeated the callback criteria; removed a repeated timeout criterion from AquaCo; tagged hard case 2 in US-23; changed NetCo to Could because FR-15 says it is optional. Kept 2 questions, rejected 3 that the brief answers (FR-15, FR-6, row 16) and skipped 5 design details. |
+| 7 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P6 below | Wrote 6 user stories for FR-16 and FR-17 with worked fee and commission examples, including the minimum top-up fee and the 200 EGP internet tier, and listed 10 open questions. | Fixed: recalculated every example and all were correct. Renumbered to US-27–US-32 because the AI counted the NetCo story as US-27. Changed the promotion story actor to the customer and removed the admin and "without redeploying" parts because they belong to FR-24. Changed the internet fee priority to Must because FR-16 is Must even if NetCo is not built. Kept 4 questions, rejected 5 that the brief answers (2.2 step 3, FR-16, 2.6 commission rule, 2.5, FR-24), 1 was already in the table. |
+| 8 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P7 below | Wrote 8 user stories for FR-19, FR-21, FR-22 and FR-23 in two sections (Notifications and Fraud Checks), with velocity examples at the limit and listed 10 open questions. | Fixed: checked channels, numbers and priorities against the brief and they were correct. Renumbered to US-33–US-40 because the AI continued from its own numbering. Changed "Confirmed" to lowercase because it is not one of the 8 states. Changed US-33 c3 to a push failure because the SMS-down case was already hard case 5 in US-36. Kept 4 questions, rejected 1 that 2.6 answers ("retried 3 times") and skipped 4 design details. |
+| 9 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P8 below | Wrote 11 user stories for FR-20 and FR-24 to FR-28, spotted the contradiction between FR-27 and the 2.5 life cycle without resolving it, and listed 9 open questions. | Fixed: checked priorities, state histories and the daily totals example against the brief and they were correct. The new constraint about contradictions worked: the AI flagged FR-27 instead of inventing a transition. Renumbered to US-41–US-50. Deleted the story about settlement files resolving Unknown payments because it repeated US-14, US-16 and US-18 and FR-26 asks only for a report. Kept 6 questions, rejected 2 that the brief answers (FR-24 and 2.6, 2.2 step 6) and skipped the rest as design details. |
 
 ## Full prompts
 
@@ -144,3 +147,74 @@
 - After the stories, list any questions where the text is unclear.
 
 **Output:** Markdown, with for each story: ID (starting from US-21), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+---
+
+### P6: Fees and Commissions user stories
+
+**Context pasted before the prompt:** FR-16 and FR-17, the Fees and Commissions row from section 3.1, the fee, promotion, agent commission and rounding rows from section 2.6, steps 3 and 7 from section 2.2, and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Fees and Commissions module, the module description, the fee, promotion, commission and rounding rules, two steps from the payment flow, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-16 and FR-17. You may split a requirement into more than one story if it covers several fee types or actions.
+
+**Constraints:**
+- Use the format "As a [role], I want [goal] so that [benefit]".
+- Use only actors from the stakeholder list.
+- Give each story 2–4 acceptance criteria in Given / When / Then format, with at least one failure case.
+- Use the exact numbers from the text. In the acceptance criteria, use worked examples with real amounts and show the calculation, including at least one example at a boundary (for example where the minimum fee applies or at the edge of a tier).
+- Do not invent rules or numbers that are not in the text.
+- Keep the priority from the requirement.
+- After the stories, list any questions where the text is unclear.
+
+**Output:** Markdown, with for each story: ID (starting from US-27), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+---
+
+### P7: Notifications and Fraud Checks user stories
+
+**Context pasted before the prompt:** FR-19, FR-21, FR-22 and FR-23, the Notifications and Fraud Checks rows from section 3.1, the daily limit, velocity and notification retry rows from section 2.6, steps 4 and 8 from section 2.2, hard cases 3 and 5 from section 2.7, and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for two modules, Notifications and Fraud Checks, with their module descriptions, the related business rules, two steps from the payment flow, two hard cases, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-19, FR-21, FR-22 and FR-23. You may split a requirement into more than one story if it covers several actions.
+
+**Constraints:**
+- Use the format "As a [role], I want [goal] so that [benefit]".
+- Use only actors from the stakeholder list.
+- Give each story 2–4 acceptance criteria in Given / When / Then format, with at least one failure case.
+- Use the exact numbers, channels and rules from the text. Include boundary examples where a number is involved (for example exactly at the limit and just above it). Do not invent rules or numbers that are not in the text.
+- The daily limit already has its own stories under FR-18, so do not write a separate daily limit story. Only mention it where it is needed.
+- Where a hard case matches a story, turn it into one of its acceptance criteria and write the hard case number next to it.
+- Keep the priority from the requirement.
+- After the stories, list any questions where the text is unclear.
+
+**Output:** Markdown with two sections, "Notifications" (FR-22, FR-23) and "Fraud Checks" (FR-19, FR-21). For each story: ID (starting from US-33), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+---
+
+### P8: Support, Admin, Audit and Reconciliation user stories
+
+**Context pasted before the prompt:** FR-20 and FR-24 to FR-28, the Reconciliation row from section 3.1, step 9 from section 2.2, section 2.5 (life cycle and the sentence about final states), the business rules table from section 2.6, hard case 7 from section 2.7, and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for support, admin, audit and reconciliation, the Reconciliation module description, the reconciliation step from the payment flow, the payment life cycle, the business rules, one hard case, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-20, FR-24, FR-25, FR-26, FR-27 and FR-28. You may split a requirement into more than one story if it covers several actions.
+
+**Constraints:**
+- Use the format "As a [role], I want [goal] so that [benefit]".
+- Use only actors from the stakeholder list.
+- Give each story 2–4 acceptance criteria in Given / When / Then format, with at least one failure case.
+- Use the exact numbers, state names and rules from the text. Do not invent rules, states or numbers that are not in the text.
+- Where a hard case matches a story, turn it into one of its acceptance criteria and write the hard case number next to it.
+- If two parts of the text contradict each other, do not choose an answer yourself. Write the story without deciding it and list the contradiction as an open question.
+- Keep the priority from the requirement.
+- After the stories, list any questions where the text is unclear.
+
+**Output:** Markdown, with for each story: ID (starting from US-41), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".

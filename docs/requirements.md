@@ -308,13 +308,275 @@ Only stakeholders named in the brief are listed. The card payment provider and t
 2. **Given** PayLink has uploaded a payment file, **when** the result file arrives the next morning, **then** PayLink updates each listed payment to Completed or Failed.
 3. **Given** NetCo has no live inquiry, **when** I select NetCo, **then** no live inquiry is sent to NetCo.
 ### 3.5 Fees and Commissions
+#### US-27: Fixed fee for electricity and water
+- **Linked FR:** FR-16
+- **Priority:** Must
 
+**Story:** As a **customer (basic or verified)**, I want to **be charged a fixed fee of 2.50 EGP for electricity and water bills** so that **I know the exact fee and total before paying.**
+
+**Acceptance criteria**
+1. **Given** my ElectroCo bill is 350.00 EGP, **when** I run the inquiry, **then** the fee is 2.50 EGP and the total is 350.00 + 2.50 = 352.50 EGP.
+2. **Given** my AquaCo bill is 120.00 EGP, **when** I run the inquiry, **then** the fee is 2.50 EGP and the total is 120.00 + 2.50 = 122.50 EGP.
+3. **Given** my AquaCo bill is 1,000.00 EGP, **when** I run the inquiry, **then** the fee is still 2.50 EGP (it does not change with the amount) and the total is 1,000.00 + 2.50 = 1,002.50 EGP.
+4. **Given** I pay the 120.00 EGP water bill (total 122.50 EGP held), **when** AquaCo refuses the payment, **then** the payment becomes Failed, all 122.50 EGP is released to my wallet, and no fee income is credited to PayLink.
+
+#### US-28: Percentage fee for mobile top-up
+- **Linked FR:** FR-16
+- **Priority:** Must
+
+**Story:** As a **customer (basic or verified)**, I want the **mobile top-up fee to be 1.5% of the amount, with a minimum of 1 EGP** so that **I know the exact fee and total before paying.**
+
+**Acceptance criteria**
+1. **Given** I top up 100.00 EGP, **when** the fee is calculated, **then** the fee is 100.00 × 1.5% = 1.50 EGP and the total is 101.50 EGP.
+2. **Given** I top up 50.00 EGP, **when** the fee is calculated, **then** 50.00 × 1.5% = 0.75 EGP is below the minimum, so the fee is 1.00 EGP and the total is 51.00 EGP.
+3. **Given** I top up 5.00 EGP (the minimum single payment), **when** the fee is calculated, **then** 5.00 × 1.5% = 0.075 EGP is below the minimum, so the fee is 1.00 EGP and the total is 6.00 EGP.
+4. **Given** I pay a 100.00 EGP top-up (total 101.50 EGP held), **when** TopUpNet calls back with "failed", **then** all 101.50 EGP is released to my wallet and no fee income is credited.
+
+#### US-29: Tiered fee for internet bills
+- **Linked FR:** FR-16
+- **Priority:** Must
+
+**Story:** As a **customer (basic or verified)**, I want the **internet bill fee to be 2 EGP up to 200 EGP and 4 EGP above** so that **I know the exact fee and total before paying.**
+
+**Acceptance criteria**
+1. **Given** my internet bill is 150.00 EGP, **when** the fee is calculated, **then** the fee is 2.00 EGP and the total is 152.00 EGP.
+2. **Given** my internet bill is exactly 200.00 EGP, **when** the fee is calculated, **then** the fee is 2.00 EGP (the "up to 200" tier) and the total is 202.00 EGP.
+3. **Given** my internet bill is 200.01 EGP, **when** the fee is calculated, **then** the fee is 4.00 EGP (the "above 200" tier) and the total is 204.01 EGP.
+4. **Given** I pay a 250.00 EGP internet bill (total 254.00 EGP held), **when** the result file shows the payment failed, **then** all 254.00 EGP is released to my wallet and no fee income is credited.
+
+#### US-30: Promotion period with zero fee
+- **Linked FR:** FR-16
+- **Priority:** Must
+
+**Story:** As a **customer (basic or verified)**, I want to **pay no fee for the chosen biller during a promotion period** so that **I save money while the promotion runs.**
+
+**Acceptance criteria**
+1. **Given** a promotion for ElectroCo is configured with start and end dates that include today, **when** I pay a 350.00 EGP electricity bill, **then** the fee is 0.00 EGP and the total is 350.00 EGP (instead of 352.50 EGP).
+2. **Given** the promotion for ElectroCo has ended, **when** I pay the same 350.00 EGP bill, **then** the normal fee of 2.50 EGP applies and the total is 352.50 EGP.
+3. **Given** the promotion is configured for ElectroCo only, **when** I pay a 120.00 EGP AquaCo water bill during the period, **then** the normal fee of 2.50 EGP applies and the total is 122.50 EGP.
+
+#### US-31: Agent pays on behalf of a customer
+- **Linked FR:** FR-17
+- **Priority:** Should
+
+**Story:** As an **agent**, I want to **pay a bill on behalf of a customer** so that **customers without the app can pay at my shop and I can earn commission.**
+
+**Acceptance criteria**
+1. **Given** a customer asks me to pay their 350.00 EGP ElectroCo bill, **when** I submit the payment, **then** the payment follows the same life cycle as any other payment, with a fee of 2.50 EGP and a total of 352.50 EGP.
+2. **Given** I submit a payment on behalf of a customer, **when** the biller refuses it, **then** the payment becomes Failed and I earn no commission.
+
+#### US-32: Agent commission credited on completion
+- **Linked FR:** FR-17
+- **Priority:** Should
+
+**Story:** As an **agent**, I want to **earn 40% of the service fee, credited to my wallet when the payment completes** so that **I am paid correctly for the payments I make.**
+
+**Acceptance criteria**
+1. **Given** I pay a 350.00 EGP electricity bill (fee 2.50 EGP) for a customer, **when** the payment completes, **then** 2.50 × 40% = 1.00 EGP is credited to my wallet with a ledger entry.
+2. **Given** I pay a 100.00 EGP mobile top-up (fee 1.50 EGP), **when** the payment completes, **then** 1.50 × 40% = 0.60 EGP is credited to my wallet.
+3. **Given** I pay a 5.00 EGP mobile top-up (fee 1.00 EGP, the minimum), **when** the payment completes, **then** 1.00 × 40% = 0.40 EGP is credited to my wallet.
+4. **Given** a payment I made is Failed, Rejected or Unknown, **when** I check my wallet, **then** no commission has been credited. It is credited only when the payment becomes Completed.
 ### 3.6 Notifications
+#### US-33: Message on payment completion
+- **Linked FR:** FR-22
+- **Priority:** Must
 
+**Story:** As a **customer (basic or verified)**, I want to **receive an SMS and a push message when my payment completes** so that **I have a receipt and know the biller received my money.**
+
+**Acceptance criteria**
+1. **Given** the biller confirms my 350.00 EGP ElectroCo payment (total 352.50 EGP), **when** the payment becomes Completed, **then** I receive one SMS and one push message about the completion.
+2. **Given** my payment was Unknown and the biller later confirms it, **when** the payment becomes Completed, **then** I receive the SMS and push message at that point.
+3. **Given** the push message cannot be delivered, **when** my payment completes, **then** the payment stays Completed and my balance is unchanged.
+
+#### US-34: Message on payment failure
+- **Linked FR:** FR-22
+- **Priority:** Must
+
+**Story:** As a **customer (basic or verified)**, I want to **receive an SMS and a push message when my payment fails** so that **I know I was not charged and why the payment failed.**
+
+**Acceptance criteria**
+1. **Given** AquaCo refuses my payment with an error code, **when** the payment becomes Failed and the hold is released, **then** I receive an SMS and a push message with a clear reason. **(Hard case #3)**
+2. **Given** my payment becomes Failed after being Unknown (the biller later refuses, or reconciliation finds no payment), **when** the state changes, **then** I receive the SMS and push message.
+3. **Given** the push message cannot be delivered, **when** my payment fails, **then** the payment stays Failed and my released funds are unchanged.
+
+#### US-35: Retry failed notifications
+- **Linked FR:** FR-23
+- **Priority:** Should
+
+**Story:** As a **customer (basic or verified)**, I want a **failed notification to be retried 3 times** so that **a temporary problem does not stop me from getting my receipt.**
+
+**Acceptance criteria**
+1. **Given** the SMS for my completed payment fails to send, **when** the failure is detected, **then** PayLink retries the SMS up to 3 times.
+2. **Given** the first retry succeeds, **when** the SMS is delivered, **then** no further retries are made.
+3. **Given** the 3rd retry also fails, **when** the failure is detected, **then** no 4th retry is made.
+
+#### US-36: Mark notifications undelivered without affecting the payment
+- **Linked FR:** FR-23
+- **Priority:** Should
+
+**Story:** As **PayLink management**, I want a **notification that still fails after 3 retries to be marked undelivered** so that **notification problems never affect payments or money.**
+
+**Acceptance criteria**
+1. **Given** the SMS provider is down when a payment completes, **when** the SMS fails, **then** the payment still completes, the SMS is retried, and it is finally marked undelivered. **(Hard case #5)**
+2. **Given** an SMS has failed 3 retries, **when** the last retry fails, **then** the notification is marked undelivered.
+3. **Given** a notification is marked undelivered, **when** I check the payment, **then** its state, the customer's balance and the ledger are unchanged.
 ### 3.7 Fraud Checks
+#### US-37: Velocity rule threshold
+- **Linked FR:** FR-19
+- **Priority:** Should
 
+**Story:** As **PayLink management**, I want an **account that makes more than 5 payments in 60 seconds to be blocked for 10 minutes** so that **rapid repeated payments from one account are stopped.**
+
+**Acceptance criteria**
+1. **Given** an account makes payments at 10:00:00, 10:00:10, 10:00:20, 10:00:30 and 10:00:40 (5 in 60 seconds), **when** the 5th payment is submitted, **then** the velocity rule does not block it and the account is not blocked.
+2. **Given** the same account submits a 6th payment at 10:00:50 (6 within 60 seconds), **when** the fraud checks run, **then** the account is blocked for 10 minutes, until 10:10:50, and the payment is Rejected.
+3. **Given** an account makes 5 payments, **when** the 6th payment is submitted at 10:01:15, more than 60 seconds after the 1st, **then** the velocity rule does not block it.
+
+#### US-38: Velocity block lasts 10 minutes
+- **Linked FR:** FR-19
+- **Priority:** Should
+
+**Story:** As a **customer (basic or verified)**, I want the **velocity block to last 10 minutes and then end** so that **I can pay again without contacting anyone.**
+
+**Acceptance criteria**
+1. **Given** my account was blocked by the velocity rule at 10:00:50, **when** I submit a payment at 10:05:00, **then** the payment is Rejected, no money is held and the biller is not called.
+2. **Given** my account was blocked by the velocity rule at 10:00:50, **when** I submit a payment at 10:11:00 (more than 10 minutes later), **then** the blocked-account check no longer rejects it and the payment is processed normally.
+
+#### US-39: Block an account
+- **Linked FR:** FR-21
+- **Priority:** Should
+
+**Story:** As a **support employee**, I want to **block an account** so that **I can stop payments from an account when I handle a customer problem.**
+
+**Acceptance criteria**
+1. **Given** an account is not blocked, **when** I block it, **then** the account is marked blocked.
+2. **Given** an account is blocked by me, **when** its owner submits a payment, **then** the payment is Rejected, no money is held and the biller is not called.
+3. **Given** I am not a support employee, **when** I try to block an account, **then** the request is refused and the account is unchanged.
+
+#### US-40: Unblock an account
+- **Linked FR:** FR-21
+- **Priority:** Should
+
+**Story:** As a **support employee**, I want to **unblock an account** so that **the customer can pay again once the problem is resolved.**
+
+**Acceptance criteria**
+1. **Given** an account is blocked by a support employee, **when** I unblock it, **then** the account is no longer blocked.
+2. **Given** I have unblocked an account, **when** its owner submits a payment, **then** the blocked-account check passes and the payment is processed normally.
+3. **Given** I am not a support employee, **when** I try to unblock an account, **then** the request is refused and the account stays blocked.
 ### 3.8 Support, Admin, Audit and Reconciliation
+#### US-41: Search a payment by reference
+- **Linked FR:** FR-20
+- **Priority:** Must
 
+**Story:** As a **support employee**, I want to **search a payment by its reference** so that **I can find any payment a customer asks about.**
+
+**Acceptance criteria**
+1. **Given** a payment exists with a reference, **when** I search for that reference, **then** I find that payment.
+2. **Given** no payment has the reference I enter, **when** I search, **then** I see a clear "not found" result and no payment is shown.
+3. **Given** I am not a support employee, **when** I try to search by reference, **then** the request is refused and no payment is shown.
+
+#### US-42: See a payment's full history
+- **Linked FR:** FR-20
+- **Priority:** Must
+
+**Story:** As a **support employee**, I want to **see the full history of a payment** so that **I can explain to a customer exactly what happened to their money.**
+
+**Acceptance criteria**
+1. **Given** an ElectroCo payment timed out and was later confirmed, **when** I open it, **then** I see the states it passed through in order: Initiated, FundsHeld, SentToBiller, Unknown, Completed.
+2. **Given** an AquaCo payment was refused, **when** I open it, **then** I see Initiated, FundsHeld, SentToBiller, Failed, Refunded.
+3. **Given** a payment failed the fraud checks, **when** I open it, **then** I see Initiated, Rejected, with no hold and no biller call.
+
+#### US-43: Edit fee values without redeploying
+- **Linked FR:** FR-24
+- **Priority:** Should
+
+**Story:** As an **admin**, I want to **edit fee values** so that **I can change fees without redeploying the system.**
+
+**Acceptance criteria**
+1. **Given** the electricity and water fee is currently 2.50 EGP, **when** I save a new value, **then** payments calculated after the change use the new fee, with no redeployment.
+2. **Given** the mobile top-up fee is 1.5% with a 1 EGP minimum, or the internet fee is 2 EGP up to 200 and 4 EGP above, **when** I edit those values and save, **then** later payments use the edited values.
+3. **Given** I am not an admin, **when** I try to edit a fee value, **then** the request is refused and the value is unchanged.
+
+#### US-44: Edit limit values without redeploying
+- **Linked FR:** FR-24
+- **Priority:** Should
+
+**Story:** As an **admin**, I want to **edit limit values** so that **I can change limits without redeploying the system.**
+
+**Acceptance criteria**
+1. **Given** the daily limit is 5,000 EGP for basic accounts and 30,000 EGP for verified accounts, **when** I save new values, **then** later payments are checked against the new daily limits, with no redeployment.
+2. **Given** the single-payment range is 5 EGP to 10,000 EGP, **when** I edit and save the range, **then** later payments are checked against the new range.
+3. **Given** I am not an admin, **when** I try to edit a limit value, **then** the request is refused and the value is unchanged.
+
+#### US-45: Audit log of every money movement
+- **Linked FR:** FR-25
+- **Priority:** Must
+
+**Story:** As the **regulator**, I want **every money movement written to an audit log** so that **customer funds are protected and every movement is traceable and auditable.**
+
+**Acceptance criteria**
+1. **Given** a customer pays an ElectroCo bill of 350.00 EGP with a 2.50 EGP fee, **when** the money moves (hold of 352.50 EGP, final charge, fee income of 2.50 EGP), **then** each movement is written to the audit log.
+2. **Given** an agent's payment completes with a fee of 2.50 EGP, **when** the commission of 1.00 EGP (40%) is credited to the agent's wallet, **then** that movement is written to the audit log.
+3. **Given** a payment fails and its hold is released to the wallet, **when** the release happens, **then** the release is written to the audit log, so the whole movement can be traced.
+
+#### US-46: Audit log of every admin action
+- **Linked FR:** FR-25
+- **Priority:** Must
+
+**Story:** As **PayLink management**, I want **every admin action written to an audit log** so that **changes to billers, fees and limits can be traced to who made them.**
+
+**Acceptance criteria**
+1. **Given** an admin adds, edits or disables a biller or service, **when** the action is saved, **then** an audit log entry records the admin and what was changed.
+2. **Given** an admin changes a fee or limit value, **when** the change is saved, **then** an audit log entry records the admin and the change.
+3. **Given** someone who is not an admin tries to change a fee or limit, **when** the request is refused, **then** the value is unchanged and no change is recorded as applied.
+
+#### US-47: Daily reconciliation report from the settlement file
+- **Linked FR:** FR-26
+- **Priority:** Should
+
+**Story:** As a **support employee**, I want the system to **compare each settlement file with PayLink's records and produce a daily difference report** so that **I can review any difference.**
+
+**Acceptance criteria**
+1. **Given** ElectroCo sends a settlement file listing every payment it received, **when** the nightly reconciliation runs, **then** PayLink compares it with its own records and the report lists any difference.
+2. **Given** the settlement file and PayLink's records agree, **when** the reconciliation finishes, **then** the report shows no differences.
+3. **Given** the settlement file lists a payment that PayLink has as Failed, **when** the reconciliation runs, **then** the difference is flagged in the report for support to review. **(Hard case #7)**
+
+#### US-48: Request a refund of a completed payment
+- **Linked FR:** FR-27
+- **Priority:** Could
+
+**Story:** As a **customer (basic or verified)**, I want to **request a refund of a completed payment** so that **I can get my money back when a payment should not have been made.**
+
+**Acceptance criteria**
+1. **Given** my payment is Completed, **when** I request a refund, **then** the request is recorded as waiting for support approval and no money moves until support approves it.
+2. **Given** my payment is not Completed (for example Failed, Rejected or Unknown), **when** I request a refund, **then** the request is refused.
+3. **Given** a payment belongs to another customer, **when** I try to request a refund for it, **then** the request is refused.
+
+*Note: the payment's state after approval is not decided yet. See ambiguity row 28.*
+
+#### US-49: Approve a refund request
+- **Linked FR:** FR-27
+- **Priority:** Could
+
+**Story:** As a **support employee**, I want to **approve a customer's refund request** so that **the customer is refunded only after a human check.**
+
+**Acceptance criteria**
+1. **Given** a refund request is waiting for approval, **when** I approve it, **then** the refund is processed and the customer's wallet is credited with a ledger entry and an audit log entry.
+2. **Given** a refund request is already approved, **when** I try to approve it again, **then** no second refund is made.
+3. **Given** I am not a support employee, **when** I try to approve a refund request, **then** the request is refused and nothing is refunded.
+
+*Note: the payment's state after approval is not decided yet. See ambiguity row 28.*
+
+#### US-50: View daily totals
+- **Linked FR:** FR-28
+- **Priority:** Could
+
+**Story:** As an **admin**, I want to **view daily totals of payments, fees earned, commissions paid and failures per biller** so that **I can see how the business performed each day.**
+
+**Acceptance criteria**
+1. **Given** in one day two ElectroCo payments completed (350.00 EGP with an agent, 100.00 EGP without), each with a 2.50 EGP fee, and one AquaCo payment failed, **when** I open that day's totals, **then** I see fees earned of 5.00 EGP, commissions paid of 1.00 EGP, and 1 failure for AquaCo.
+2. **Given** a day with no payments, **when** I open its totals, **then** all totals show zero.
+3. **Given** I am not an admin, **when** I try to view the daily totals, **then** the request is refused.
 ## 4. Non-functional requirements
 
 | ID | Quality | Requirement | How measured |
@@ -346,3 +608,17 @@ Only stakeholders named in the brief are listed. The card payment provider and t
 | 17 | 2.5, FR-13 | If a re-query shows the biller has no record of the payment, can it become Failed or must it wait for reconciliation? | Becomes Failed / stays Unknown until reconciliation | | |
 | 18 | 2.4 TopUpNet, 2.6 Biller timeout | Does the 10-second timeout apply to TopUpNet's "accepted" reply, and what happens if the callback never arrives? | Timeout applies to the reply; a missing callback makes it Unknown and starts retries / no timeout, wait for reconciliation | | |
 | 19 | FR-14, hard case 6 | What happens if a callback contradicts the first one ("failed" after "success") or arrives for a payment that is already final? | Ignore and log it for support / flag it in the reconciliation report | | |
+| 20 | 2.6 Rounding, FR-16 | Exact decimals are required, but how are fees and commissions rounded (e.g. 1.5% of 123.45 = 1.85175)? | Round to 2 decimals half-up / half-even (banker's) / round fee and commission separately | | |
+| 21 | 2.6 Promotion | Are promotion dates inclusive, in Cairo time, and which fee applies if the promotion ends between inquiry and payment? | Fee at inquiry time / fee at payment time | | |
+| 22 | 2.6 Promotion, Agent commission | During a promotion the fee is 0, so is the agent's commission 0, or does PayLink pay it from its own funds? | Commission 0 / PayLink pays 40% of the normal fee | | |
+| 23 | FR-17 | When an agent pays for a customer, which wallet is debited and whose limits apply? | Customer's wallet / agent's wallet / agent collects cash; customer's or agent's limits | | |
+| 24 | FR-22, hard case 2 | Does a Rejected payment count as a "failure" for messages, and is a message sent when a payment becomes Unknown? | Rejected gets a message / only Failed; Unknown gets a "being processed" message / only an app status | | |
+| 25 | FR-23, 2.6 Notification retry | FR-23 says "failed notifications" but 2.6 names only SMS and email. Are push messages retried too? | Retry all channels / retry SMS and email only | | |
+| 26 | FR-19, 2.6 Velocity rule | Is the 60-second window rolling, and which payments count (all submitted, or only those that passed the other checks)? | Rolling window, all submitted / rolling window, accepted only / fixed minute | | |
+| 27 | FR-19, FR-21 | Does a block stop only new payments or also top-ups, and can support lift a velocity block early? | Payments only / payments and top-ups; support can / cannot lift it early | | |
+| 28 | FR-27 vs 2.5, FR-11 | **Contradiction:** FR-27 refunds a Completed payment, but 2.5 says Completed is final and only Failed leads to Refunded. How is a completed payment refunded? | Add a Completed → Refunded transition / keep the payment Completed and record the refund as a separate reversing ledger entry / drop FR-27 (it is Could) | | |
+| 29 | FR-26, 2.2 step 9 | Only ElectroCo's settlement file is described. Do AquaCo and TopUpNet send settlement files too? | All billers send one / only ElectroCo; team defines the others | | |
+| 30 | FR-26, hard case 7 | Which differences go in the report? | In file but Failed in PayLink (hard case 7) / Completed in PayLink but missing from file / in file but unknown to PayLink / different amount | | |
+| 31 | FR-27 | On an approved refund, is the fee refunded and the agent's commission reversed? Can support reject a request? | Full total refunded and commission reversed / bill amount only; support can approve or reject | | |
+| 32 | FR-25, FR-21, FR-27 | Are support employee actions (block, unblock, refund approval) "admin actions" that must go in the audit log? | Yes, log them / no, only admin actions | | |
+| 33 | FR-28 | Is "payments" a count, an amount or both, and do "failures" include Rejected and Unknown? | Count and amount; Failed only / Failed, Rejected and Unknown | | |
