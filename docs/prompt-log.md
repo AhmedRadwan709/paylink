@@ -1,9 +1,9 @@
 # PayLink — Prompt Log
 
 | # | Date | Author | Stage | Tool and model | Prompt | Summary of answer | Verdict and why |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+|---|---|---|---|---|---|---|---|
 | 1 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P1 below | Generated a table of 11 stakeholders with roles, concerns and linked FRs. 2 of them (card payment provider, development team) were marked as inferred | Fixed: Removed the 2 inferred rows because the brief does not mention them. Added email to the notification provider because section 3.1 lists SMS, email and push. Checked every remaining row against a sentence or FR in the brief. |
-| 2 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P2a and P2b below | v1: 5 stories with Given/When/Then and failure cases, but general limits, an invented top-up limit and an actor not in the brief. v2: the same 5 stories with the real limits (5,000 / 30,000 EGP), only Customer and Agent, and 10 open questions. | Fixed. The first answer used general limits like "higher limits" instead of real numbers, added a top-up limit that is not in the brief, and used a "finance officer" actor that is not one of our stakeholders. The AI also said the limits were not given, so the problem was my prompt: I did not include the business rules. In v2 I added the rules table from 2.6 and told it not to invent rules and to list open questions instead. I forgot to add the stakeholder list, but v2 only used Customer and Agent, which are already in our table. v2 fixed the numbers but dropped some good criteria from v1, so I merged both: kept v2's numbers and added back the duplicate mobile check, the newest-first history, the invalid top-up amount and the reversing ledger entries from v1. I moved the agent commission criterion to FR-17 because it belongs to Fees and Commissions. I also added the payment reference to US-03 so customers can give it to support (FR-20), and changed the US-05 actor to PayLink management because the ledger is mainly for the business to prove its money is correct. I added 3 of the AI's open questions to our ambiguity table and rejected 1 (Unknown holding funds) because the brief already answers it in 2.5 and hard case 2. |
+| 2 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P2a and P2b below | **v1:** 5 stories with Given/When/Then and failure cases, but general limits, an invented top-up limit and an actor not in the brief. **v2:** the same 5 stories with the real limits (5,000 / 30,000 EGP), only Customer and Agent, and 10 open questions. | Fixed. The first answer used general limits like "higher limits" instead of real numbers, added a top-up limit that is not in the brief, and used a "finance officer" actor that is not one of our stakeholders. The AI also said the limits were not given, so the problem was my prompt: I did not include the business rules. In v2 I added the rules table from 2.6 and told it not to invent rules and to list open questions instead. I forgot to add the stakeholder list, but v2 only used Customer and Agent, which are already in our table. v2 fixed the numbers but dropped some good criteria from v1, so I merged both: kept v2's numbers and added back the duplicate mobile check, the newest-first history, the invalid top-up amount and the reversing ledger entries from v1. I moved the agent commission criterion to FR-17 because it belongs to Fees and Commissions. I also added the payment reference to US-03 so customers can give it to support (FR-20), and changed the US-05 actor to PayLink management because the ledger is mainly for the business to prove its money is correct. I added 3 of the AI's open questions to our ambiguity table and rejected 1 (Unknown holding funds) because the brief already answers it in 2.5 and hard case 2. |
 | 3 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P3 below | Wrote 5 user stories (US-06 to US-10): 3 for FR-6 (add, edit, disable) and 2 for FR-7 (see billers, see input fields), and listed 13 open questions. | Fixed: removed the duplicate disabled-biller rule from US-09 and changed the US-06 benefit because redeploying belongs to FR-24, not FR-6. Kept 5 questions for the ambiguity table, rejected 3 that the brief already answers (fees are in Fees and Commissions and FR-24, integration is in Biller Integration, admin actions are audited by FR-25) and left 5 small design details to the design stage. |
 | 4 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P4a below | Wrote 10 user stories (US-11 to US-20) for FR-8 to FR-13 and FR-18, tagged hard cases 1, 2, 3, 4 and 6, and listed 15 open questions. | Wrong in parts, improved the prompt (see entry 5): US-18 let an Unknown payment become Failed when the biller "did not receive it", which is not in the 2.5 table and could refund money the biller received; it put hard case 6 in US-18 although it belongs to FR-14; one criterion had no When; US-14 used the support employee with a benefit from FR-20. I also removed a duplicate rule (US-15 c3) and moved hard case 4 to US-15. Kept 6 questions, rejected 6 that the brief answers (FR-17, FR-19, FR-21, FR-22, FR-23, FR-26, FR-27, section 2.6). |
 | 5 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P4b below | Rewrote US-14 with PayLink management as the actor and US-18 following the 2.5 table, with hard case 6 removed. | Accepted: checked both stories against the 2.5 table line by line; all transitions match and every criterion has Given, When and Then. |
@@ -11,55 +11,93 @@
 | 7 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P6 below | Wrote 6 user stories for FR-16 and FR-17 with worked fee and commission examples, including the minimum top-up fee and the 200 EGP internet tier, and listed 10 open questions. | Fixed: recalculated every example and all were correct. Renumbered to US-27–US-32 because the AI counted the NetCo story as US-27. Changed the promotion story actor to the customer and removed the admin and "without redeploying" parts because they belong to FR-24. Changed the internet fee priority to Must because FR-16 is Must even if NetCo is not built. Kept 4 questions, rejected 5 that the brief answers (2.2 step 3, FR-16, 2.6 commission rule, 2.5, FR-24), 1 was already in the table. |
 | 8 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P7 below | Wrote 8 user stories for FR-19, FR-21, FR-22 and FR-23 in two sections (Notifications and Fraud Checks), with velocity examples at the limit and listed 10 open questions. | Fixed: checked channels, numbers and priorities against the brief and they were correct. Renumbered to US-33–US-40 because the AI continued from its own numbering. Changed "Confirmed" to lowercase because it is not one of the 8 states. Changed US-33 c3 to a push failure because the SMS-down case was already hard case 5 in US-36. Kept 4 questions, rejected 1 that 2.6 answers ("retried 3 times") and skipped 4 design details. |
 | 9 | 2026-11-23 | Amr | Requirements | Claude (Opus) | See P8 below | Wrote 11 user stories for FR-20 and FR-24 to FR-28, spotted the contradiction between FR-27 and the 2.5 life cycle without resolving it, and listed 9 open questions. | Fixed: checked priorities, state histories and the daily totals example against the brief and they were correct. The new constraint about contradictions worked: the AI flagged FR-27 instead of inventing a transition. Renumbered to US-41–US-50. Deleted the story about settlement files resolving Unknown payments because it repeated US-14, US-16 and US-18 and FR-26 asks only for a report. Kept 6 questions, rejected 2 that the brief answers (FR-24 and 2.6, 2.2 step 6) and skipped the rest as design details. |
-| 10 | 2026-11-24 | Ahmed | DevOps & Setup | Gemini | See P9a and P9b below | v1: Generated Dockerfile, docker-compose.yml and a basic /health endpoint without database integration or PYTHONPATH handling. v2: Added PostgreSQL service (`db`), healthcheck dependency, and fixed module imports for pytest. | Wrong in parts, improved the prompt (see P9b): The first answer created a standalone FastAPI container without a PostgreSQL service or healthcheck, and running pytest inside CI failed with ModuleNotFoundError because PYTHONPATH was not set. In v2 I specified the PostgreSQL 16 service, healthcheck conditions, and PYTHONPATH=. so both Docker Compose and CI run cleanly. |
-| 11 | 2026-11-24 | Ahmed | CI & Quality | Gemini | See P10a and P10b below | v1: Created a GitHub Actions workflow running pytest only, missing the required linting step and failing on ruff import sorting rules. v2: Updated ci.yml to run ruff check, import verification, and pytest on every push and PR. | Wrong in parts, improved the prompt (see P10b): The initial CI workflow skipped linting and did not match ruff's strict import-order rules (I001) or YAML formatting, causing the pipeline to fail. I refined the prompt to explicitly enforce ruff lint checks, clean import ordering, and test execution in ci.yml, resulting in a green build-and-test pipeline. |
-| 12 | 2026-11-24 | Ahmed | Quality Review | Gemini | See P11 below | Reviewed acceptance criteria in docs/requirements-draft.md against testability rules; flagged 4 ambiguous criteria lacking concrete thresholds or verifiable system outputs. | Fixed: Accepted 3 testability suggestions (adding explicit HTTP status codes, exact EGP boundary values, and observable ledger state checks) and rejected 1 suggestion that introduced implementation-level database schema constraints into the requirements document. |
+| 10 | 2026-11-24 | Amr | Requirements | Claude (Opus) | Produce priority count table | Counted the 50 stories by priority and module into a MoSCoW table, corrected my four summary sentences. | Fixed: I counted the stories in each section of requirements.md myself to check the table (34 Must, 12 Should, 4 Could) and checked every priority against the FR table in section 3.2. My sentence 2 had the meaning of Should reversed; I accepted the corrected version. |
+| 11 | 2026-11-24 | Amr | Requirements | Claude (Opus) | See P10 below | Wrote 6 measurable NFRs from section 3.3 with a test, tool and pass condition for each, linked to hard cases, and listed 9 open questions. | Fixed: checked every number against 3.3 and they were exact. NFR-04 said a CI job would add a dummy biller by itself, which is not possible, so I changed it to the team adding it in a pull request. NFR-03 mixed a biller outage with the slow-biller hard case 2, so I changed it to switching ElectroCo off and checking AquaCo payments. Simplified NFR-01 so I can explain it. Kept 1 question, rejected 3 that the brief answers (3.3, FR-6, FR-5) and skipped 5 test-setup details. |
+| 12 | 2026-11-24 | Ahmed | DevOps & Setup | Gemini (2.5 Pro) | See P11a and P11b below | v1: Generated Dockerfile, docker-compose.yml and a basic /health endpoint without database integration or PYTHONPATH handling. v2: Added PostgreSQL service (`db`), healthcheck dependency, and fixed module imports for pytest. | Wrong in parts, improved the prompt (see P11b): The first answer created a standalone FastAPI container without a PostgreSQL service or healthcheck, and running pytest inside CI failed with ModuleNotFoundError because PYTHONPATH was not set. In v2 I specified the PostgreSQL 16 service, healthcheck conditions, and PYTHONPATH=. so both Docker Compose and CI run cleanly. |
+| 13 | 2026-11-24 | Ahmed | CI & Quality | Gemini (2.5 Pro) | See P12a and P12b below | v1: Created a GitHub Actions workflow running pytest only, missing the required linting step and failing on ruff import sorting rules. v2: Updated ci.yml to run ruff check, import verification, and pytest on every push and PR. | Wrong in parts, improved the prompt (see P12b): The initial CI workflow skipped linting and did not match ruff's strict import-order rules (I001) or YAML formatting, causing the pipeline to fail. I refined the prompt to explicitly enforce ruff lint checks, clean import ordering, and test execution in ci.yml, resulting in a green build-and-test pipeline. |
+| 14 | 2026-11-24 | Ahmed | Quality Review | Gemini (2.5 Pro) | See P13 below | Reviewed acceptance criteria in docs/requirements.md against testability rules; flagged 4 ambiguous criteria lacking concrete thresholds or verifiable system outputs. | Fixed: Accepted 3 testability suggestions (adding explicit HTTP status codes, exact EGP boundary values, and observable ledger state checks) and rejected 1 suggestion that introduced implementation-level database schema constraints into the requirements document. |
 
 ## Full prompts
 
 ### P1 — Stakeholders
-Role: You are a requirements analyst for a fintech bill-payment system.
-Context: Section 2 of the PayLink brief (pasted).
-Task: List every stakeholder of the PayLink backend.
-Constraints: Include internal and external stakeholders. Use only what the text supports, and mark any stakeholder you inferred with (inferred).
-Output: A Markdown table with columns: Stakeholder, Role, Main concerns, Related FRs.
+
+**Role:** You are a requirements analyst for a fintech bill-payment system.
+
+**Context:** Section 2 of the PayLink brief (pasted).
+
+**Task:** List every stakeholder of the PayLink backend.
+
+**Constraints:** Include internal and external stakeholders. Use only what the text supports, and mark any stakeholder you inferred with (inferred).
+
+**Output:** A Markdown table with columns: Stakeholder, Role, Main concerns, Related FRs.
+
+---
 
 ### P2a — Accounts and Wallet user stories (v1)
-Context pasted before the prompt: FR-1 to FR-5 from section 3.2 of the brief.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: PayLink is a bill-payment and wallet system in Egypt. The requirements above belong to the Accounts and Wallet module.
-Task: Write one user story for each requirement above.
-Constraints: Use the format "As a [role], I want [goal] so that [benefit]". Give each story 2–3 acceptance criteria in Given / When / Then format. Keep each story's priority (Must / Should / Could) from the requirement.
-Output: Markdown, with for each story: ID (US-xx), linked FR, priority, the story, and its acceptance criteria.
+
+**Context pasted before the prompt:** FR-1 to FR-5 from section 3.2 of the brief.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. The requirements above belong to the Accounts and Wallet module.
+
+**Task:** Write one user story for each requirement above.
+
+**Constraints:** Use the format "As a [role], I want [goal] so that [benefit]". Give each story 2–3 acceptance criteria in Given / When / Then format. Keep each story's priority (Must / Should / Could) from the requirement.
+
+**Output:** Markdown, with for each story: ID (US-xx), linked FR, priority, the story, and its acceptance criteria.
+
+---
 
 ### P2b — Accounts and Wallet user stories (v2, improved)
-Context pasted before the prompt: The business rules table from section 2.6. Forgot to include the stakeholder list.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: The requirements are FR-1 to FR-5 from my previous message. The business rules and the list of stakeholders are above.
-Task: Rewrite the user stories for FR-1 to FR-5.
-Constraints: Use the exact numbers from the business rules (EGP amounts, limits). Use only actors from the stakeholder list. Do not invent rules that are not in the requirements or business rules; if something is not specified, list it as an open question at the end instead of guessing. Keep the format "As a [role], I want [goal] so that [benefit]", 2–3 Given / When / Then criteria each, at least one failure case, and the original priority.
-Output: Markdown, with for each story: ID, linked FR, priority, story, criteria; then a list of open questions.
+
+**Context pasted before the prompt:** The business rules table from section 2.6. Forgot to include the stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** The requirements are FR-1 to FR-5 from my previous message. The business rules and the list of stakeholders are above.
+
+**Task:** Rewrite the user stories for FR-1 to FR-5.
+
+**Constraints:** Use the exact numbers from the business rules (EGP amounts, limits). Use only actors from the stakeholder list. Do not invent rules that are not in the requirements or business rules; if something is not specified, list it as an open question at the end instead of guessing. Keep the format "As a [role], I want [goal] so that [benefit]", 2–3 Given / When / Then criteria each, at least one failure case, and the original priority.
+
+**Output:** Markdown, with for each story: ID, linked FR, priority, story, criteria; then a list of open questions.
+
+---
 
 ### P3: Biller Catalog user stories
-Context pasted before the prompt: FR-6 and FR-7, the Biller Catalog row from section 3.1, the billers table from section 2.4, and our stakeholder list.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Biller Catalog module, the module description, the list of billers, and our approved stakeholder list.
-Task: Write user stories for FR-6 and FR-7. You may split a requirement into more than one story if it covers several actions (for example add, edit and disable).
-Constraints:
+
+**Context pasted before the prompt:** FR-6 and FR-7, the Biller Catalog row from section 3.1, the billers table from section 2.4, and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Biller Catalog module, the module description, the list of billers, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-6 and FR-7. You may split a requirement into more than one story if it covers several actions (for example add, edit and disable).
+
+**Constraints:**
 - Use the format "As a [role], I want [goal] so that [benefit]".
 - Use only actors from the stakeholder list.
 - Give each story 2–3 acceptance criteria in Given / When / Then format, with at least one failure case.
 - Use the exact biller names and input fields from the text. Do not invent rules or numbers that are not in the text.
 - Keep the priority from the requirement.
 - After the stories, list any questions where the text is unclear.
-Output: Markdown, with for each story: ID (starting from US-06), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+**Output:** Markdown, with for each story: ID (starting from US-06), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+---
 
 ### P4a: Payment Processing user stories (first answer had mistakes)
-Context pasted before the prompt: FR-8 to FR-13 and FR-18, the Payment Processing row from section 3.1, section 2.2 (the payment flow), section 2.5 (payment life cycle), section 2.6 (business rules), section 2.7 (hard cases), and our stakeholder list.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Payment Processing module, the module description, the payment flow, the payment life cycle, the business rules, the hard cases, and our approved stakeholder list.
-Task: Write user stories for FR-8, FR-9, FR-10, FR-11, FR-12, FR-13 and FR-18. You may split a requirement into more than one story if it covers several actions.
-Constraints:
+
+**Context pasted before the prompt:** FR-8 to FR-13 and FR-18, the Payment Processing row from section 3.1, section 2.2 (the payment flow), section 2.5 (payment life cycle), section 2.6 (business rules), section 2.7 (hard cases), and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Payment Processing module, the module description, the payment flow, the payment life cycle, the business rules, the hard cases, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-8, FR-9, FR-10, FR-11, FR-12, FR-13 and FR-18. You may split a requirement into more than one story if it covers several actions.
+
+**Constraints:**
 - Use the format "As a [role], I want [goal] so that [benefit]".
 - Use only actors from the stakeholder list.
 - Give each story 2–4 acceptance criteria in Given / When / Then format, with at least one failure case.
@@ -67,27 +105,44 @@ Constraints:
 - Where a hard case from section 2.7 matches a story, turn it into one of its acceptance criteria and write the hard case number next to it.
 - Keep the priority from the requirement.
 - After the stories, list any questions where the text is unclear.
-Output: Markdown, with for each story: ID (starting from US-11), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+**Output:** Markdown, with for each story: ID (starting from US-11), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+---
 
 ### P4b: Payment Processing, improved prompt for US-14 and US-18
-Context pasted before the prompt: Same chat as P4a, so the brief sections and the first answer were already there.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: I checked your stories against the brief above and US-14 and US-18 have mistakes.
-Task: Rewrite only US-14 and US-18.
-Constraints:
+
+**Context pasted before the prompt:** Same chat as P4a, so the brief sections and the first answer were already there.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** I checked your stories against the brief above and US-14 and US-18 have mistakes.
+
+**Task:** Rewrite only US-14 and US-18.
+
+**Constraints:**
 - An Unknown payment becomes Failed only when the biller later refuses or reconciliation finds no payment, exactly as in the life cycle table in section 2.5. Do not add other conditions.
 - Remove hard case #6 from US-18. It belongs to FR-14 (TopUpNet callbacks), which is in another module.
 - In US-14, do not use the support employee. Searching a payment by reference is FR-20. Choose an actor from the stakeholder list whose concern matches FR-11.
 - Every acceptance criterion must have Given, When and Then.
-Output: Only the two rewritten stories, in the same Markdown format as before.
+
+**Output:** Only the two rewritten stories, in the same Markdown format as before.
+
+---
 
 ### P5: Biller Integration user stories
-Log entry: 6 · Date: 2026-11-23 · Tool: Claude (Opus)
-Context pasted before the prompt: FR-14 and FR-15, the Biller Integration row from section 3.1, the billers table from section 2.4, the Biller timeout and Retries rows from section 2.6, hard cases 6 and 8 from section 2.7, and our stakeholder list.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Biller Integration module, the module description, the list of billers with their protocols and behaviour, the timeout and retry rules, two hard cases, and our approved stakeholder list.
-Task: Write user stories for FR-14 and FR-15. You may split a requirement into more than one story if it covers several billers or actions.
-Constraints:
+
+**Log entry:** 6 · **Date:** 2026-11-23 · **Tool:** Claude (Opus)
+
+**Context pasted before the prompt:** FR-14 and FR-15, the Biller Integration row from section 3.1, the billers table from section 2.4, the Biller timeout and Retries rows from section 2.6, hard cases 6 and 8 from section 2.7, and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Biller Integration module, the module description, the list of billers with their protocols and behaviour, the timeout and retry rules, two hard cases, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-14 and FR-15. You may split a requirement into more than one story if it covers several billers or actions.
+
+**Constraints:**
 - Use the format "As a [role], I want [goal] so that [benefit]".
 - Use only actors from the stakeholder list.
 - Give each story 2–4 acceptance criteria in Given / When / Then format, with at least one failure case.
@@ -95,14 +150,22 @@ Constraints:
 - Where a hard case matches a story, turn it into one of its acceptance criteria and write the hard case number next to it.
 - Keep the priority from the requirement. NetCo is optional in FR-15, so mark anything about NetCo as optional.
 - After the stories, list any questions where the text is unclear.
-Output: Markdown, with for each story: ID (starting from US-21), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+**Output:** Markdown, with for each story: ID (starting from US-21), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+---
 
 ### P6: Fees and Commissions user stories
-Context pasted before the prompt: FR-16 and FR-17, the Fees and Commissions row from section 3.1, the fee, promotion, agent commission and rounding rows from section 2.6, steps 3 and 7 from section 2.2, and our stakeholder list.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Fees and Commissions module, the module description, the fee, promotion, commission and rounding rules, two steps from the payment flow, and our approved stakeholder list.
-Task: Write user stories for FR-16 and FR-17. You may split a requirement into more than one story if it covers several fee types or actions.
-Constraints:
+
+**Context pasted before the prompt:** FR-16 and FR-17, the Fees and Commissions row from section 3.1, the fee, promotion, agent commission and rounding rows from section 2.6, steps 3 and 7 from section 2.2, and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for the Fees and Commissions module, the module description, the fee, promotion, commission and rounding rules, two steps from the payment flow, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-16 and FR-17. You may split a requirement into more than one story if it covers several fee types or actions.
+
+**Constraints:**
 - Use the format "As a [role], I want [goal] so that [benefit]".
 - Use only actors from the stakeholder list.
 - Give each story 2–4 acceptance criteria in Given / When / Then format, with at least one failure case.
@@ -110,14 +173,22 @@ Constraints:
 - Do not invent rules or numbers that are not in the text.
 - Keep the priority from the requirement.
 - After the stories, list any questions where the text is unclear.
-Output: Markdown, with for each story: ID (starting from US-27), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+**Output:** Markdown, with for each story: ID (starting from US-27), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+---
 
 ### P7: Notifications and Fraud Checks user stories
-Context pasted before the prompt: FR-19, FR-21, FR-22 and FR-23, the Notifications and Fraud Checks rows from section 3.1, the daily limit, velocity and notification retry rows from section 2.6, steps 4 and 8 from section 2.2, hard cases 3 and 5 from section 2.7, and our stakeholder list.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for two modules, Notifications and Fraud Checks, with their module descriptions, the related business rules, two steps from the payment flow, two hard cases, and our approved stakeholder list.
-Task: Write user stories for FR-19, FR-21, FR-22 and FR-23. You may split a requirement into more than one story if it covers several actions.
-Constraints:
+
+**Context pasted before the prompt:** FR-19, FR-21, FR-22 and FR-23, the Notifications and Fraud Checks rows from section 3.1, the daily limit, velocity and notification retry rows from section 2.6, steps 4 and 8 from section 2.2, hard cases 3 and 5 from section 2.7, and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for two modules, Notifications and Fraud Checks, with their module descriptions, the related business rules, two steps from the payment flow, two hard cases, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-19, FR-21, FR-22 and FR-23. You may split a requirement into more than one story if it covers several actions.
+
+**Constraints:**
 - Use the format "As a [role], I want [goal] so that [benefit]".
 - Use only actors from the stakeholder list.
 - Give each story 2–4 acceptance criteria in Given / When / Then format, with at least one failure case.
@@ -126,14 +197,22 @@ Constraints:
 - Where a hard case matches a story, turn it into one of its acceptance criteria and write the hard case number next to it.
 - Keep the priority from the requirement.
 - After the stories, list any questions where the text is unclear.
-Output: Markdown with two sections, "Notifications" (FR-22, FR-23) and "Fraud Checks" (FR-19, FR-21). For each story: ID (starting from US-33), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+**Output:** Markdown with two sections, "Notifications" (FR-22, FR-23) and "Fraud Checks" (FR-19, FR-21). For each story: ID (starting from US-33), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
+
+---
 
 ### P8: Support, Admin, Audit and Reconciliation user stories
-Context pasted before the prompt: FR-20 and FR-24 to FR-28, the Reconciliation row from section 3.1, step 9 from section 2.2, section 2.5 (life cycle and the sentence about final states), the business rules table from section 2.6, hard case 7 from section 2.7, and our stakeholder list.
-Role: You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
-Context: PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for support, admin, audit and reconciliation, the Reconciliation module description, the reconciliation step from the payment flow, the payment life cycle, the business rules, one hard case, and our approved stakeholder list.
-Task: Write user stories for FR-20, FR-24, FR-25, FR-26, FR-27 and FR-28. You may split a requirement into more than one story if it covers several actions.
-Constraints:
+
+**Context pasted before the prompt:** FR-20 and FR-24 to FR-28, the Reconciliation row from section 3.1, step 9 from section 2.2, section 2.5 (life cycle and the sentence about final states), the business rules table from section 2.6, hard case 7 from section 2.7, and our stakeholder list.
+
+**Role:** You are a business analyst writing agile user stories for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the requirements for support, admin, audit and reconciliation, the Reconciliation module description, the reconciliation step from the payment flow, the payment life cycle, the business rules, one hard case, and our approved stakeholder list.
+
+**Task:** Write user stories for FR-20, FR-24, FR-25, FR-26, FR-27 and FR-28. You may split a requirement into more than one story if it covers several actions.
+
+**Constraints:**
 - Use the format "As a [role], I want [goal] so that [benefit]".
 - Use only actors from the stakeholder list.
 - Give each story 2–4 acceptance criteria in Given / When / Then format, with at least one failure case.
@@ -142,49 +221,107 @@ Constraints:
 - If two parts of the text contradict each other, do not choose an answer yourself. Write the story without deciding it and list the contradiction as an open question.
 - Keep the priority from the requirement.
 - After the stories, list any questions where the text is unclear.
-Output: Markdown, with for each story: ID (starting from US-41), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
 
-### P9a — Docker & FastAPI Health Endpoint (v1, incomplete)
-Role: You are a DevOps engineer setting up a Python FastAPI backend.
-Context: PayLink is a backend project that needs a containerized setup and a basic health check endpoint.
-Task: Write a `Dockerfile`, `docker-compose.yml`, and a FastAPI `/health` endpoint.
-Constraints: Keep the setup minimal so we can verify the service runs locally.
-Output: Code blocks for `Dockerfile`, `docker-compose.yml`, and `app/main.py`.
+**Output:** Markdown, with for each story: ID (starting from US-41), linked FR, priority, the story, and its acceptance criteria. Then a section "Open questions".
 
-### P9b — Docker Compose with PostgreSQL & Test Path (v2, improved)
-Role: You are a DevOps engineer configuring a containerized FastAPI + PostgreSQL environment.
-Context: The previous setup lacked a database container and caused `ModuleNotFoundError` when running `pytest` from the project root.
-Task: Update `docker-compose.yml` and the project layout so the API container (`api`) depends on a healthy PostgreSQL 16 container (`db`), and tests import `app` cleanly.
-Constraints:
+---
+
+### P10: Non-functional requirements
+
+**Context pasted before the prompt:** The NFR table from section 3.3, the hard cases table from section 2.7, and our stack: Python FastAPI, PostgreSQL, pytest, GitHub Actions CI, Docker Compose.
+
+**Role:** You are a QA engineer writing measurable non-functional requirements for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the expected non-functional requirements and targets from the brief, the hard cases, and our technology stack.
+
+**Task:** Write one non-functional requirement for each of the 6 qualities in the table, and for each one describe how it will be measured.
+
+**Constraints:**
+- Use the exact targets and numbers from the text. Do not invent new targets or numbers.
+- For each requirement, say which test, tool or report will measure it, when it runs (for example in CI or as a separate load test), and the exact pass condition.
+- Use tools that fit our stack.
+- Where a hard case is used to measure a requirement, write the hard case number.
+- Keep each "How measured" to one or two sentences.
+- After the table, list any questions where the text is unclear.
+
+**Output:** A Markdown table with the columns ID (NFR-01 to NFR-06), Quality, Requirement, How measured. Then a section "Open questions".
+
+---
+
+### P11a: Docker and FastAPI health endpoint (v1, incomplete)
+
+**Role:** You are a DevOps engineer setting up a Python FastAPI backend.
+
+**Context:** PayLink is a backend project that needs a containerized setup and a basic health check endpoint.
+
+**Task:** Write a `Dockerfile`, `docker-compose.yml`, and a FastAPI `/health` endpoint.
+
+**Constraints:** Keep the setup minimal so we can verify the service runs locally.
+
+**Output:** Code blocks for `Dockerfile`, `docker-compose.yml`, and `app/main.py`.
+
+---
+
+### P11b: Docker Compose with PostgreSQL and test path (v2, improved)
+
+**Role:** You are a DevOps engineer configuring a containerized FastAPI + PostgreSQL environment.
+
+**Context:** The previous setup lacked a database container and caused `ModuleNotFoundError` when running `pytest` from the project root.
+
+**Task:** Update `docker-compose.yml` and the project layout so the API container (`api`) depends on a healthy PostgreSQL 16 container (`db`), and tests import `app` cleanly.
+
+**Constraints:**
 - Include a `db` service using `postgres:16-alpine` with a `pg_isready` healthcheck.
 - Expose the API on port `8000` with `GET /health` returning HTTP `200`.
 - Ensure `PYTHONPATH=.` is configured so `pytest` discovers `app` without import errors.
-Output: Updated `docker-compose.yml` and verification commands.
 
-### P10a — GitHub Actions CI Workflow (v1, failed lint)
-Role: You are a DevOps engineer configuring CI for a Python repository.
-Context: We need a GitHub Actions workflow triggered on pushes and pull requests to `main`.
-Task: Write `.github/workflows/ci.yml` to install dependencies and run our test suite.
-Constraints: Use Python 3.11 and run `pytest`.
-Output: A YAML workflow file.
+**Output:** Updated `docker-compose.yml` and verification commands.
 
-### P10b — CI Workflow with Ruff Linting & Import Verification (v2, improved)
-Role: You are a DevOps engineer fixing a failing GitHub Actions pipeline.
-Context: Our CI pipeline failed due to missing lint checks, `ruff` import-sorting violations (`I001`), and `PYTHONPATH` resolution issues during test discovery.
-Task: Update `.github/workflows/ci.yml` so the `build-and-test` job enforces code quality and runs tests reliably.
-Constraints:
+---
+
+### P12a: GitHub Actions CI workflow (v1, failed lint)
+
+**Role:** You are a DevOps engineer configuring CI for a Python repository.
+
+**Context:** We need a GitHub Actions workflow triggered on pushes and pull requests to `main`.
+
+**Task:** Write `.github/workflows/ci.yml` to install dependencies and run our test suite.
+
+**Constraints:** Use Python 3.11 and run `pytest`.
+
+**Output:** A YAML workflow file.
+
+---
+
+### P12b: CI workflow with ruff linting and import verification (v2, improved)
+
+**Role:** You are a DevOps engineer fixing a failing GitHub Actions pipeline.
+
+**Context:** Our CI pipeline failed due to missing lint checks, `ruff` import-sorting violations (`I001`), and `PYTHONPATH` resolution issues during test discovery.
+
+**Task:** Update `.github/workflows/ci.yml` so the `build-and-test` job enforces code quality and runs tests reliably.
+
+**Constraints:**
 - Trigger on `push` and `pull_request` to `main`.
 - Run `ruff check .` before running tests.
 - Verify `app` imports cleanly with `PYTHONPATH=.` and execute `pytest`.
 - Ensure valid YAML indentation and formatting.
-Output: Complete `.github/workflows/ci.yml` file.
 
-### P11 — Acceptance Criteria Testability Review
-Role: You are a QA lead reviewing functional requirements and user stories before development begins.
-Context: Draft user stories and Given/When/Then acceptance criteria from `docs/requirements-draft.md` (pasted).
-Task: Audit the acceptance criteria to verify that every criterion is objectively testable in automated API or integration tests.
-Constraints:
+**Output:** Complete `.github/workflows/ci.yml` file.
+
+---
+
+### P13: Acceptance criteria testability review
+
+**Role:** You are a QA lead reviewing functional requirements and user stories before development begins.
+
+**Context:** Draft user stories and Given/When/Then acceptance criteria from `docs/requirements.md` (pasted).
+
+**Task:** Audit the acceptance criteria to verify that every criterion is objectively testable in automated API or integration tests.
+
+**Constraints:**
 - Flag any criterion that uses vague terms (e.g., "fast", "valid", "properly") without measurable thresholds or observable outputs.
 - Do not prescribe internal database schemas or implementation details.
 - Output a concise bullet list of findings with suggested test-verifiable phrasing.
-Output: Markdown review checklist.
+
+**Output:** Markdown review checklist.
