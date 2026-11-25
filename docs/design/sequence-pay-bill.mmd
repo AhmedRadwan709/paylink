@@ -1,0 +1,121 @@
+sequenceDiagram
+    autonumber
+    participant Customer
+    participant API
+    participant PaymentService
+    participant FraudChecks
+    participant FeeService
+    participant Wallet
+    participant BillerAdapter
+    participant ElectroCo
+    participant NotificationService
+    participant AuditLog
+
+    Note over Customer,AuditLog: Pay a bill - customer pays an ElectroCo electricity bill from the wallet
+
+    %% Step 1 - Login and limits
+    Customer->>API: log in
+    API->>API: identify customer and verification level (BASIC or VERIFIED)
+    API-->>Customer: logged in
+    Note over API: The level decides the daily limit (basic accounts 5,000 EGP per day). Values come from configuration
+
+    %% Step 2 - Bill inquiry
+    Customer->>API: bill inquiry (ElectroCo, meter number)
+    API->>PaymentService: runInquiry(ElectroCo, meter number)
+    PaymentService->>BillerAdapter: inquiry(meter number)
+    BillerAdapter->>ElectroCo: REST JSON inquiry (meter number)
+    ElectroCo-->>BillerAdapter: bill 350.00 EGP due
+    BillerAdapter-->>PaymentService: bill 350.00 EGP
+
+    %% Step 3 - Fee and total
+    PaymentService->>FeeService: calculateFee(ElectroCo, 350.00 EGP)
+    FeeService-->>PaymentService: fee 2.50 EGP
+    PaymentService-->>API: amount 350.00 EGP, fee 2.50 EGP, total 352.50 EGP
+    API-->>Customer: show amount 350.00 EGP, fee 2.50 EGP, total 352.50 EGP
+    Customer->>API: confirm payment (idempotency key)
+    API->>PaymentService: pay(idempotency key, ElectroCo, total 352.50 EGP)
+
+    alt idempotency key already used
+        PaymentService-->>API: original result of the first request
+        API-->>Customer: HTTP 200 with the original result (hard case 1)
+        Note over PaymentService: No new payment, no new hold, no new ledger entry
+    else new idempotency key
+        PaymentService->>PaymentService: store IdempotencyKey (unique) and create Payment with a unique biller reference
+        Note over PaymentService: Payment state Initiated (recorded in PaymentStateHistory)
+
+        %% Step 4 - Fraud checks
+        PaymentService->>FraudChecks: check(customer, payment)
+        Note over FraudChecks: Chain of rules: daily limit, velocity (more than 5 payments in 60 seconds), blocked account
+        FraudChecks-->>PaymentService: pass or fail with reason
+
+        alt fraud check fails
+            Note over PaymentService: Payment Initiated to Rejected
+            PaymentService-->>API: Rejected with a clear reason, no money held, biller not called
+            API-->>Customer: payment rejected with reason
+        else fraud checks pass
+            %% Step 5 - Hold the money
+            PaymentService->>Wallet: hold 352.50 EGP (biller reference)
+            Note over Wallet: Lock the wallet row (SELECT ... FOR UPDATE) while checking funds and creating the hold
+
+            alt funds insufficient
+                Wallet-->>PaymentService: insufficient funds
+                Note over PaymentService: Payment Initiated to Rejected
+                PaymentService-->>API: Rejected, no money held, biller not called
+                API-->>Customer: payment rejected, insufficient funds
+            else funds available
+                Wallet->>Wallet: append HOLD ledger entry 352.50 EGP (a hold is a pair of entries)
+                Wallet->>AuditLog: audit HOLD 352.50 EGP (who, when, why, what)
+                Wallet-->>PaymentService: funds held
+                Note over PaymentService: Payment Initiated to FundsHeld
+
+                %% Step 6 - Call the biller (after the hold)
+                Note over PaymentService: Payment FundsHeld to SentToBiller
+                PaymentService->>BillerAdapter: pay(biller reference, 350.00 EGP)
+                BillerAdapter->>ElectroCo: REST JSON payment request (biller reference)
+                Note over BillerAdapter,ElectroCo: 10 second timeout for live billers
+
+                alt ElectroCo confirms: paid
+                    %% Step 7 - Confirmation
+                    ElectroCo-->>BillerAdapter: paid
+                    BillerAdapter-->>PaymentService: confirmed
+                    PaymentService->>Wallet: turn the hold into a final charge
+                    Wallet->>Wallet: append CHARGE ledger entry 352.50 EGP
+                    Wallet->>AuditLog: audit CHARGE 352.50 EGP
+                    Wallet->>Wallet: append FEE_INCOME ledger entry 2.50 EGP (PayLink system wallet)
+                    Wallet->>AuditLog: audit FEE_INCOME 2.50 EGP
+                    Wallet-->>PaymentService: charge and fee income recorded
+                    Note over PaymentService: Payment SentToBiller to Completed
+                    %% Step 8 - Receipt
+                    PaymentService->>NotificationService: notify completion
+                    NotificationService-->>Customer: SMS (payment completed)
+                    NotificationService-->>Customer: push message (payment completed)
+                    Note over NotificationService: If an SMS fails it is retried 3 times, then marked undelivered. The payment stays Completed (hard case 5)
+                    PaymentService-->>API: Completed, payment reference, total 352.50 EGP
+                    API-->>Customer: HTTP 201 with payment reference, total 352.50 EGP, state Completed
+                else ElectroCo refuses with an error code
+                    ElectroCo-->>BillerAdapter: refused (error code)
+                    BillerAdapter-->>PaymentService: refused
+                    Note over PaymentService: Payment SentToBiller to Failed
+                    PaymentService->>Wallet: release the hold 352.50 EGP
+                    Wallet->>Wallet: append HOLD_RELEASE ledger entry 352.50 EGP
+                    Wallet->>AuditLog: audit HOLD_RELEASE 352.50 EGP
+                    Wallet-->>PaymentService: hold released
+                    Note over PaymentService: Payment Failed to Refunded
+                    PaymentService->>NotificationService: notify failure with a clear reason
+                    NotificationService-->>Customer: SMS with a clear reason (hard case 3)
+                    NotificationService-->>Customer: push message with a clear reason
+                    Note over NotificationService: If an SMS fails it is retried 3 times, then marked undelivered
+                    PaymentService-->>API: Refunded, payment reference, no charge
+                    API-->>Customer: payment failed, funds released to the wallet
+                else no answer within 10 seconds
+                    Note over BillerAdapter,ElectroCo: ElectroCo does not answer in time (12 seconds in hard case 2)
+                    BillerAdapter-->>PaymentService: timeout
+                    Note over PaymentService: Payment SentToBiller to Unknown
+                    Note over Wallet: Money stays held. No HOLD_RELEASE and no refund
+                    PaymentService-->>API: Unknown, payment reference, total 352.50 EGP
+                    API-->>Customer: your payment is being processed (state Unknown)
+                    Note over PaymentService: Re-queried later by the retry rules (after 1, 5 and 15 minutes). Not part of this diagram
+                end
+            end
+        end
+    end
