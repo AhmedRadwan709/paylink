@@ -148,6 +148,17 @@ classDiagram
         action : String
     }
 
+    class Hold {
+        amount : Decimal
+        status : String
+        createdAt : DateTime
+    }
+
+    class Commission {
+        amount : Decimal
+        createdAt : DateTime
+    }
+
     class SettlementRecord {
         billerReference : String
         amount : Decimal
@@ -181,10 +192,21 @@ classDiagram
 
     LedgerEntry "0..1" -- "1..*" AuditLog : audited by
     Payment "0..1" -- "0..*" AuditLog : audited by
+    
 
     Biller "1" -- "0..*" SettlementRecord : sends
     SettlementRecord "0..1" -- "0..*" ReconciliationItem : compared in
     Payment "0..1" -- "0..*" ReconciliationItem : compared in
+
+    Wallet "1" -- "0..*" Hold : has
+    Payment "1" -- "0..*" Hold : reserves
+
+    Hold "0..1" -- "0..*" LedgerEntry : recorded by
+
+    Payment "1" -- "0..1" Commission : earns
+    Agent "1" -- "0..*" Commission : receives
+
+    LedgerEntry "1" -- "0..1" Commission : credited by
 
     note for Wallet "Balances are derived from LedgerEntry, never stored. A wallet belongs to one customer or one agent, or to PayLink itself (system wallet) when it has neither."
     note for LedgerEntry "Append-only: never updated or deleted. A hold is a pair of entries, not a class. Corrections add a reversing entry. HOLD: available down, held up. HOLD_RELEASE: held down, available up. CHARGE: held down. TOP_UP and REFUND: available up. FEE_INCOME goes to the PayLink system wallet. COMMISSION goes to the agent wallet."
