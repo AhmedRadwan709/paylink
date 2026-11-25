@@ -16,6 +16,12 @@
 | 12 | 2026-11-24 | Ahmed | DevOps & Setup | Gemini (2.5 Pro) | See P11a and P11b below | v1: Generated Dockerfile, docker-compose.yml and a basic /health endpoint without database integration or PYTHONPATH handling. v2: Added PostgreSQL service (`db`), healthcheck dependency, and fixed module imports for pytest. | Wrong in parts, improved the prompt (see P11b): The first answer created a standalone FastAPI container without a PostgreSQL service or healthcheck, and running pytest inside CI failed with ModuleNotFoundError because PYTHONPATH was not set. In v2 I specified the PostgreSQL 16 service, healthcheck conditions, and PYTHONPATH=. so both Docker Compose and CI run cleanly. |
 | 13 | 2026-11-24 | Ahmed | CI & Quality | Gemini (2.5 Pro) | See P12a and P12b below | v1: Created a GitHub Actions workflow running pytest only, missing the required linting step and failing on ruff import sorting rules. v2: Updated ci.yml to run ruff check, import verification, and pytest on every push and PR. | Wrong in parts, improved the prompt (see P12b): The initial CI workflow skipped linting and did not match ruff's strict import-order rules (I001) or YAML formatting, causing the pipeline to fail. I refined the prompt to explicitly enforce ruff lint checks, clean import ordering, and test execution in ci.yml, resulting in a green build-and-test pipeline. |
 | 14 | 2026-11-24 | Ahmed | Quality Review | Gemini (2.5 Pro) | See P13 below | Reviewed acceptance criteria in docs/requirements.md against testability rules; flagged 4 ambiguous criteria lacking concrete thresholds or verifiable system outputs. | Fixed: Accepted 3 testability suggestions (adding explicit HTTP status codes, exact EGP boundary values, and observable ledger state checks) and rejected 1 suggestion that introduced implementation-level database schema constraints into the requirements document. |
+| 15 | 2026-11-24 | Youssef | Design: use case | Claude (model) | See P-UC1 below | PlantUML use case diagram with 30 use cases in the 8 module rectangles, plus a table and open questions | Fixed: comments were on the same line as the code, which can break PlantUML, and story IDs were ranges because the AI did not have the story list. All 19 Must FRs were covered and FR-27 was left open. |
+| 16 | 2026-11-24 | Youssef | Design: use case | Claude (model) | See P-UC2 below | Same diagram with comments moved above each line | Accepted for the syntax fix. IDs still needed to be exact. |
+| 17 | 2026-11-25 | Youssef | Design: use case | Claude (model) | See P-UC3 below | Same diagram with exact story IDs for all 50 stories, plus a table | Fixed: the table's actor column did not match the arrows, and 6 actor links disagreed with the stories (for example US-47 names the support employee). I corrected the arrows by hand. |
+| 18 | 2026-11-25 | Youssef | Design: domain class | Claude (model) | See P-DC1 below | Mermaid class diagram with the 14 requested classes, 7 enumerations, derived wallet balances, a class table, assumptions and 6 open questions | Fixed: Wallet multiplicities required every wallet to have both a customer and an agent, so I changed both owner sides to 0..1 and let a wallet belong to PayLink itself. The AI left open which balance each entry type moves and where FEE_INCOME goes, so I wrote the balance rule and the system wallet into the LedgerEntry and Wallet notes by hand. Correct: no Hold or Commission class, the 8 payment states, Decimal money, no Manager/Service classes. The assumptions text miscounted the enumerations (said eight, then seven). |
+| 19 | 2026-11-25 | Youssef | Design: sequence | Claude (model) | See P-SQ1 below | Mermaid sequence diagram for "pay a bill" with the 10 participants, alt fragments for repeated key, fraud rejected, insufficient funds, biller refusal and timeout, a step table, assumptions and 6 open questions | Fixed (minor): FEE_INCOME was appended on the customer's Wallet although our class diagram sends it to the PayLink system wallet, so I added that to the message. Removed the code fence. Checked against section 2.5: hold before the biller call, timeout ends in Unknown with money held and no refund, only valid transitions, all 8 state names correct. |
+| 20 | 2026-11-25 | Youssef | Design: sequence | Claude (model) | See P-SQ2 below | Mermaid sequence diagram for "refund a failed payment" with 8 participants, two ways into Failed (biller refuses, Unknown settled later), HOLD_RELEASE with audit, notification, and a note that Refunded is final | Accepted: checked against section 2.5. Only valid transitions are used, there is no refund from Unknown, the refund is a HOLD_RELEASE ledger entry of 352.50 EGP with an audit record, and FR-27 is left out of scope. Names match the class diagram and the "pay a bill" diagram. |
 
 ## Full prompts
 
@@ -325,3 +331,140 @@
 - Output a concise bullet list of findings with suggested test-verifiable phrasing.
 
 **Output:** Markdown review checklist.
+---
+
+### P-UC1: Use case diagram
+
+**Context pasted before the prompt:** the stakeholder table, the 50 user stories (ID, linked FR, priority, story line), the FR-1 to FR-28 table, and the module table from section 3.1.
+
+**Role:** You are a software architect producing the design pack for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are our approved stakeholders, our user stories, the functional requirements and the modules. This diagram is part of the Phase 1 design pack and must stay consistent with the requirements pack and with our other diagrams (domain class, state, sequence, ER).
+
+**Task:** Draw one use case diagram for the whole PayLink backend. Group the user stories and functional requirements into use cases: several related stories can become one use case (for example add, edit and disable a biller become "Manage Billers"), and no use case may exist without at least one user story.
+
+**Constraints:**
+- Use only actors from the stakeholder list. Show human actors on the left and external systems (the billers and the notification providers) on the right.
+- Use the exact biller names from the text (ElectroCo, AquaCo, TopUpNet, NetCo). Mark NetCo as optional.
+- Group use cases by module using packages or rectangles named exactly as in section 3.1: Accounts and Wallet, Biller Catalog, Payment Processing, Biller Integration, Fees and Commissions, Notifications, Fraud Checks, Reconciliation.
+- Use include and extend only where the text supports it (for example Pay Bill includes Run Bill Inquiry; fraud checks are part of paying a bill).
+- Every Must requirement (FR) must be covered by at least one use case.
+- Do not invent use cases, actors, states, rules or numbers that are not in the text.
+- Do not decide the contradiction between FR-27 (refund of a completed payment) and the life cycle in section 2.5, where Completed is final. Draw the use case "Request Refund" as a Could, add a comment in the source, and list the contradiction under open questions.
+- Put the linked US and FR IDs of each use case in a comment next to it in the source.
+- Keep the diagram readable: aim for 20 to 30 use cases.
+
+**Output:**
+1. PlantUML source only, in one code block (the use case diagram).
+2. A table: Use case | Actor(s) | Module | Linked US IDs | Linked FRs.
+3. A list of the Must FRs that are not covered (should be empty).
+4. Assumptions you made and open questions.
+
+---
+
+### P-UC2: Use case diagram, comments above the code
+
+**Context pasted before the prompt:** none, same chat as P-UC1.
+
+**Task:** Return the same PlantUML diagram again. Put every comment on its own line above the line it describes, never after code on the same line, because PlantUML can reject trailing comments.
+
+**Constraints:** Do not add or remove use cases, actors or arrows. Change only where the comments sit.
+
+**Output:** The full updated PlantUML source.
+
+---
+
+### P-UC3: Use case diagram, exact story IDs
+
+**Context pasted before the prompt:** our final list of 50 user stories (ID, linked FR, priority, story line).
+
+**Role:** Same as before.
+
+**Context:** Your use case diagram used ID ranges because you did not have the story list. It is above now.
+
+**Task:** Replace every US range with the exact US IDs each use case covers.
+
+**Constraints:** Do not add or remove use cases, actors or arrows. Keep every comment on its own line above the use case. If a story fits no use case, list it at the end instead of forcing it in.
+
+**Output:** The full PlantUML source with no code fence, then the table Use case | Actor(s) | Module | Exact US IDs | Linked FRs.
+---
+
+### P-DC1: Domain class diagram
+
+**Context pasted before the prompt:** the stakeholder table, the 50 user stories (ID, linked FR, priority, story line), sections 2.4, 2.5, 2.6 and 3.1 of the brief, and the design decisions from our team guide.
+
+**Role:** You are a software architect producing the design pack for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are our stakeholders, user stories, billers, payment life cycle, business rules, modules and design decisions. This diagram is part of the Phase 1 design pack and must use the same names as our use case diagram, and later our sequence and ER diagrams.
+
+**Task:** Draw one domain class diagram for the whole PayLink backend. It models the real-world concepts of the problem, not the software that implements it.
+
+**Constraints:**
+- Use only these classes: Customer, Agent, Wallet, LedgerEntry, Biller, BillerService, Payment, PaymentStateHistory, IdempotencyKey, FeeRule, Notification, AuditLog, SettlementRecord, ReconciliationItem. Add a class only if a user story needs it, and tell me why in the assumptions.
+- Show attributes and associations with multiplicities. No methods, no controllers, services or repositories, no database or UI classes.
+- Wallet has an available balance and a held balance, but they are NOT stored columns: they are computed from LedgerEntry. Show them as derived attributes (name them with a leading "/"), and never as stored fields.
+- A hold is a pair of ledger entries, not a class. LedgerEntry has an entry type enumeration: TOP_UP, HOLD, HOLD_RELEASE, CHARGE, FEE_INCOME, COMMISSION, REFUND. LedgerEntry is append-only (never updated or deleted).
+- Payment has a state enumeration with exactly these 8 values: Initiated, FundsHeld, SentToBiller, Completed, Failed, Unknown, Rejected, Refunded. Payment also has a unique idempotency key, a unique biller reference, amount, fee and total.
+- Customer has a verification level (basic or verified) and a blocked status. A payment may be made by an agent on behalf of a customer.
+- BillerService has its required input fields, minimum and maximum amount, and active or disabled. Biller has a protocol type (REST JSON, SOAP XML, async REST, daily CSV batch). Mark NetCo as optional in a note.
+- FeeRule supports fixed, percentage with minimum, tiered, and promotion (start and end dates, one chosen biller). Business rule values are configuration, so do not hard-code numbers in attribute names.
+- All money attributes use the type Decimal, never float or double.
+- AuditLog records who, when, why and what, for every money movement and admin action.
+- Do not invent classes, attributes, states, rules or numbers that are not in the text.
+- Do not decide the contradiction between FR-27 (refund of a completed payment) and section 2.5, where Completed is final. Add a note on the diagram and list it under open questions.
+
+**Output:**
+1. Mermaid classDiagram source only, in one code block.
+2. A table: Class | Responsibility | Linked FRs.
+3. Assumptions you made and open questions.
+
+---
+
+### P-SQ1: Sequence diagram, pay a bill
+
+**Context pasted before the prompt:** the stakeholder table, the 50 user stories (ID, linked FR, priority, story line), sections 2.2, 2.4, 2.5 and 2.6 of the brief, our domain class diagram source, and the design decisions from our team guide.
+
+**Role:** You are a software architect producing the design pack for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are our stakeholders, user stories, the payment flow, the billers, the payment life cycle, the business rules, our domain class diagram and our design decisions. This diagram is part of the Phase 1 design pack and must use the same names as our domain class diagram, use case diagram, and later our ER diagram.
+
+**Task:** Draw one sequence diagram for the use case "Pay a bill", following the 8 steps of section 2.2 (login and limits, bill inquiry, fee and total, fraud checks, hold the money, call the biller, confirmation, receipt). The main flow is a customer paying an electricity bill with ElectroCo. Night reconciliation (step 9) is not part of this diagram.
+
+**Constraints:**
+- Use only these participants: Customer, API, PaymentService, FraudChecks, FeeService, Wallet, BillerAdapter, ElectroCo, NotificationService, AuditLog. Add a participant only if a step needs it, and tell me why in the assumptions.
+- Use the exact payment states from the text (Initiated, FundsHeld, SentToBiller, Completed, Failed, Unknown, Rejected, Refunded). Show each state change as a note or message, and allow only the transitions in section 2.5.
+- Include the idempotency key: a repeated request with the same key returns the original result (alt fragment).
+- Money moves only through ledger entries. The hold is a HOLD ledger entry on the Wallet. On success a CHARGE entry, then FEE_INCOME. Never overwrite a balance.
+- The hold happens BEFORE the biller is called.
+- Include alt fragments for: fraud check fails or funds insufficient (Initiated to Rejected), biller refuses (Failed, HOLD_RELEASE entry, SMS with a clear reason, as in section 2.7 case 3), and timeout after 10 seconds (Unknown, money stays held, customer is told it is being processed, NO refund).
+- Show the notification (SMS and push) after completion and after failure. Show a failed SMS being retried 3 times as a note, not a full flow.
+- Write an AuditLog entry for every money movement.
+- Use the exact numbers from the text in the example messages (350.00 EGP bill, 2.50 EGP fee, 352.50 EGP total). Do not invent rules, states, numbers or participants that are not in the text.
+- Do not show the agent flow or commission here. It belongs to FR-17 and a separate use case.
+
+**Output:**
+1. Mermaid sequenceDiagram source only, in one code block marked as text, not mermaid.
+2. A table: Step of section 2.2 | Messages in the diagram | Linked FRs.
+3. Assumptions you made and open questions.
+
+---
+
+### P-SQ2: Sequence diagram, refund a failed payment
+
+**Context pasted before the prompt:** the stakeholder table, the 50 user stories (ID, linked FR, priority, story line), sections 2.2, 2.5, 2.6 and 2.7 of the brief, our domain class diagram source, our "pay a bill" sequence diagram source, and the design decisions from our team guide.
+
+**Role:** You are a software architect producing the design pack for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are our stakeholders, user stories, the payment flow, the payment life cycle, the business rules, the hard cases, our domain class diagram, our "pay a bill" sequence diagram and our design decisions. This diagram is part of the Phase 1 design pack and must use the same participant names, state names, ledger entry types and messages as the "pay a bill" diagram.
+
+**Task:** Draw one sequence diagram for the use case "Refund a failed payment". It starts from a payment that is already in the state Failed and ends with the payment in the state Refunded and the hold released to the wallet.
+
+**Constraints:**
+- Use only these participants: Customer, API, PaymentService, Wallet, BillerAdapter, ElectroCo, NotificationService, AuditLog. Add a participant only if a step needs it, and tell me why in the assumptions.
+- Show how a payment becomes Failed, as the starting point, in two alternatives from section 2.5: (a) the biller refuses while the payment is SentToBiller, and (b) a payment that was Unknown becomes Failed because the biller later refuses or reconciliation finds no payment. Show only the point where the payment is Failed, not the full pay flow.
+- A payment in Unknown is NEVER refunded automatically. Money is returned only after the payment is Failed, that is, once the system is sure the biller did not receive it. Show this as a note.
+- The refund is the transition Failed to Refunded (section 2.5): the hold is released to the wallet with a HOLD_RELEASE ledger entry. Never overwrite a balance.
+- Write an AuditLog entry for the HOLD_RELEASE (who, when, why, what).
+- Notify the customer with an SMS and a push message that has a clear reason (section 2.7 case 3). Show a failed SMS being retried 3 times as a note, not a full flow.
+- Refunded is final. Show a note that no further transition is allowed, and that a second refund request for the same payment changes nothing (no second HOLD_RELEASE).
+- Use the exact payment states, ledger entry types, participant names and amounts (350.00 EGP bill, 2.50 EGP fee, 352.50 EGP total)
