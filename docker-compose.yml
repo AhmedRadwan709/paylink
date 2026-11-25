@@ -1,6 +1,6 @@
 ﻿services:
   db:
-    image: postgres:15-alpine
+    image: postgres:16-alpine
     environment:
       POSTGRES_USER: paylink_user
       POSTGRES_PASSWORD: paylink_password
@@ -9,6 +9,11 @@
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paylink_user -d paylink_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   api:
     build: .
@@ -17,7 +22,8 @@
     environment:
       DATABASE_URL: postgresql://paylink_user:paylink_password@db:5432/paylink_db
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
 volumes:
   postgres_data:
