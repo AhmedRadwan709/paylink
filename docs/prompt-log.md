@@ -22,6 +22,8 @@
 | 18 | 2026-11-25 | Youssef | Design: domain class | Claude (model) | See P-DC1 below | Mermaid class diagram with the 14 requested classes, 7 enumerations, derived wallet balances, a class table, assumptions and 6 open questions | Fixed: Wallet multiplicities required every wallet to have both a customer and an agent, so I changed both owner sides to 0..1 and let a wallet belong to PayLink itself. The AI left open which balance each entry type moves and where FEE_INCOME goes, so I wrote the balance rule and the system wallet into the LedgerEntry and Wallet notes by hand. Correct: no Hold or Commission class, the 8 payment states, Decimal money, no Manager/Service classes. The assumptions text miscounted the enumerations (said eight, then seven). |
 | 19 | 2026-11-25 | Youssef | Design: sequence | Claude (model) | See P-SQ1 below | Mermaid sequence diagram for "pay a bill" with the 10 participants, alt fragments for repeated key, fraud rejected, insufficient funds, biller refusal and timeout, a step table, assumptions and 6 open questions | Fixed (minor): FEE_INCOME was appended on the customer's Wallet although our class diagram sends it to the PayLink system wallet, so I added that to the message. Removed the code fence. Checked against section 2.5: hold before the biller call, timeout ends in Unknown with money held and no refund, only valid transitions, all 8 state names correct. |
 | 20 | 2026-11-25 | Youssef | Design: sequence | Claude (model) | See P-SQ2 below | Mermaid sequence diagram for "refund a failed payment" with 8 participants, two ways into Failed (biller refuses, Unknown settled later), HOLD_RELEASE with audit, notification, and a note that Refunded is final | Accepted: checked against section 2.5. Only valid transitions are used, there is no refund from Unknown, the refund is a HOLD_RELEASE ledger entry of 352.50 EGP with an audit record, and FR-27 is left out of scope. Names match the class diagram and the "pay a bill" diagram. |
+| 21 | 2026-11-25 | Youssef | Design: state | Claude (Sonnet 5.5) | See P-ST1 below | Mermaid state diagram with the 8 states, the 9 transitions from section 2.5, a start arrow to Initiated, end arrows for Completed, Rejected and Refunded, a note that Unknown is never refunded automatically, a note that FR-27 is not decided, and a transition table | Accepted: checked against section 2.5. Only the 9 allowed transitions are used, there is no Unknown to Refunded, and the retries are not drawn as extra transitions. The 8 names and their casing match the PaymentState enum in the class diagram, and both sequence diagrams use only these transitions. Added a note on Refunded (HOLD_RELEASE, final) to match the refund diagram. 
+| 22 | 2026-11-25 | Youssef | Design: ER | Claude (Sonnet 5.5) | See P-ER1 below | Mermaid erDiagram with 15 tables, primary and foreign keys, money columns as DECIMAL, a unique `idempotency_key` and a unique `biller_reference` on `payments`, a comment marking `ledger_entries` as append-only, and relationships between all tables | Fixed: the AI followed my prompt, but my class list did not match our class diagram. It added `holds` and `commissions` as tables although a hold is a pair of ledger entries and COMMISSION is an entry type. It used `payment_status_histories` and `settlement_files` while the class diagram says `PaymentStateHistory` and `SettlementRecord`. I renamed them to `payment_state_histories` and `settlement_records`. I removed `holds` and `commissions` and stored them as `HOLD` and `COMMISSION` ledger entries linked by `payment_id` and `reference`, so no balance or status column is updated. Mermaid does not accept `DECIMAL(12,2)`, so the precision is in comments and goes into the migration. Append-only cannot be drawn, so it is enforced in the migration. |
 
 ## Full prompts
 
@@ -468,3 +470,51 @@
 - Notify the customer with an SMS and a push message that has a clear reason (section 2.7 case 3). Show a failed SMS being retried 3 times as a note, not a full flow.
 - Refunded is final. Show a note that no further transition is allowed, and that a second refund request for the same payment changes nothing (no second HOLD_RELEASE).
 - Use the exact payment states, ledger entry types, participant names and amounts (350.00 EGP bill, 2.50 EGP fee, 352.50 EGP total)
+
+---
+
+### P-ST1: Payment state diagram
+
+**Context pasted before the prompt:** Section 2.5 of the brief (payment life cycle table and the sentence about final states), our domain class diagram source, and our two sequence diagram sources ("pay a bill" and "refund a failed payment").
+
+**Role:** You are a software architect producing the design pack for a fintech bill-payment and wallet backend.
+
+**Context:** PayLink is a bill-payment and wallet system in Egypt. Above are the payment life cycle, our domain class diagram and our two sequence diagrams. This diagram is part of the Phase 1 design pack and will be the basis of the State pattern in Phase 2. It must use exactly the same state names as the PaymentState enumeration in our class diagram.
+
+**Task:** Draw one state diagram of a Payment.
+
+**Constraints:**
+- Use exactly these 8 states: Initiated, FundsHeld, SentToBiller, Completed, Failed, Unknown, Rejected, Refunded.
+- Allow ONLY these 9 transitions, each labelled with its event:
+  1. Initiated -> FundsHeld: fraud checks pass and wallet has enough funds
+  2. Initiated -> Rejected: fraud check fails or funds are insufficient
+  3. FundsHeld -> SentToBiller: request sent to biller
+  4. SentToBiller -> Completed: biller confirms
+  5. SentToBiller -> Failed: biller refuses
+  6. SentToBiller -> Unknown: no answer within the timeout
+  7. Unknown -> Completed: biller later confirms (callback, retry or settlement file)
+  8. Unknown -> Failed: biller later refuses, or reconciliation finds no payment
+  9. Failed -> Refunded: hold released to the wallet
+- Mark Completed, Rejected and Refunded as final states (arrow to the end state).
+- Add a note: a payment in Unknown is never refunded automatically; money is returned only once the system is sure the biller did not receive it. Unknown must never go directly to Refunded.
+- Add a note that FR-27 (refund of a completed payment) contradicts the final state Completed and is not decided here.
+- Do not add states, transitions, guards or numbers that are not in the text. Do not use names like Pending, Confirmed, Cancelled or Processing.
+
+**Output:**
+1. Mermaid stateDiagram-v2 source only, in one code block marked as text, not mermaid.
+2. A table: From | Event | To, listing every transition in your diagram.
+3. Assumptions and open questions.
+
+---
+
+### P-ER1: ER diagram of the database
+
+**Context pasted before the prompt:** The student brief and all our earlier diagrams: the domain class diagram, the two sequence diagrams ("pay a bill" and "refund a failed payment") and the payment state diagram. The class list typed in the prompt did not match the pasted class diagram.
+
+**Role:** You are a database designer.
+
+**Context:** Use the classes: Customer, Agent, Wallet, LedgerEntry, Hold, Biller, BillerService, Payment, PaymentStatusHistory, FeeRule, Commission, Notification, AuditLog, SettlementFile, ReconciliationItem.
+
+**Constraints:** At least 10 tables, primary and foreign keys, money as DECIMAL(12,2), Payment has a unique idempotency_key, ledger entries are append-only, table names match the class names in snake_case plural.
+
+**Output:** Mermaid erDiagram source only.
