@@ -1,0 +1,155 @@
+@startuml PayLink_UseCases
+left to right direction
+skinparam packageStyle rectangle
+
+' ===== Human actors (left) =====
+actor "Customer" as Customer
+actor "Agent" as Agent
+actor "Support employee" as Support
+actor "Admin" as Admin
+actor "PayLink management" as Mgmt
+
+' ===== External systems (right) =====
+actor "ElectroCo" as ElectroCo <<biller>>
+actor "AquaCo" as AquaCo <<biller>>
+actor "TopUpNet" as TopUpNet <<biller>>
+actor "NetCo (optional)" as NetCo <<biller, optional>>
+actor "Notification Provider\n(SMS, email, push)" as NotifProv <<external>>
+
+rectangle "Accounts and Wallet" {
+  ' US-01 | FR-1 | Must
+  usecase UC01 as "Register Customer"
+  ' US-02 | FR-2 | Should
+  usecase UC02 as "Upgrade Verification Level"
+  ' US-03 | FR-3 | Must
+  usecase UC03 as "View Wallet and History"
+  ' US-04 | FR-4 | Must
+  usecase UC04 as "Top Up Wallet"
+  ' US-05 | FR-5 | Must
+  usecase UC05 as "Record Ledger Entry"
+  ' US-48, US-49 | FR-27 | Could
+  ' OPEN QUESTION: FR-27 (refund of a completed payment) conflicts with section 2.5,
+  ' where Completed is a final state (ambiguity row 28). Not resolved here.
+  usecase UC06 as "Request Refund (Could)"
+}
+
+rectangle "Biller Catalog" {
+  ' US-06, US-07, US-08 | FR-6 | Must
+  usecase UC07 as "Manage Billers"
+  ' US-09, US-10 | FR-7 | Must
+  usecase UC08 as "View Billers and Input Fields"
+}
+
+rectangle "Payment Processing" {
+  ' US-11 | FR-8 | Must
+  usecase UC09 as "Run Bill Inquiry"
+  ' US-12 | FR-9 | Must
+  usecase UC10 as "Pay Bill"
+  ' US-31 | FR-17 | Should
+  usecase UC11 as "Pay Bill on Behalf of Customer"
+  ' US-13 | FR-10 | Must
+  usecase UC12 as "Apply Idempotency Key"
+  ' US-15, US-16 | FR-12 | Must
+  usecase UC13 as "Hold and Release Funds"
+  ' US-14 | FR-11 | Must
+  usecase UC14 as "Follow Payment Life Cycle"
+  ' US-17, US-18 | FR-13 | Must
+  usecase UC15 as "Resolve Unknown Payment"
+  ' US-41, US-42 | FR-20 | Must
+  usecase UC16 as "Search Payment by Reference"
+  ' US-45, US-46 | FR-25 | Must
+  usecase UC17 as "Write Audit Log"
+}
+
+rectangle "Biller Integration" {
+  ' US-23, US-24, US-25, US-26 (NetCo, optional) | FR-15 | Must (US-26 Could)
+  usecase UC18 as "Call Biller via Adapter"
+  ' US-21, US-22 | FR-14 | Must
+  usecase UC19 as "Handle TopUpNet Callback"
+}
+
+rectangle "Fees and Commissions" {
+  ' US-27, US-28, US-29 | FR-16 | Must
+  usecase UC20 as "Calculate Fee"
+  ' US-30 | FR-16 | Must
+  usecase UC21 as "Apply Promotion Fee"
+  ' US-32 | FR-17 | Should
+  usecase UC22 as "Calculate Agent Commission"
+  ' US-43, US-44 | FR-24 | Should
+  usecase UC23 as "Edit Fee and Limit Values"
+}
+
+rectangle "Notifications" {
+  ' US-33, US-34 | FR-22 | Must
+  usecase UC24 as "Send Payment Notification"
+  ' US-35, US-36 | FR-23 | Should
+  usecase UC25 as "Retry Failed Notification"
+}
+
+rectangle "Fraud Checks" {
+  ' US-19, US-20 | FR-18 | Must
+  usecase UC26 as "Check Payment Limits"
+  ' US-37, US-38 | FR-19 | Should
+  usecase UC27 as "Check Velocity"
+  ' US-39, US-40 | FR-21 | Should
+  usecase UC28 as "Block / Unblock Account"
+}
+
+rectangle "Reconciliation" {
+  ' US-47 | FR-26 | Should
+  usecase UC29 as "Produce Reconciliation Report"
+  ' US-50 | FR-28 | Could
+  usecase UC30 as "View Daily Totals (Could)"
+}
+
+' ----- Human actors -----
+Customer --> UC01
+Customer --> UC02
+Customer --> UC03
+Customer --> UC04
+Customer --> UC06
+Customer --> UC08
+Customer --> UC09
+Customer --> UC10
+Agent --> UC04
+Agent --> UC11
+Agent --> UC22
+Support --> UC06
+Support --> UC16
+Support --> UC28
+Admin --> UC07
+Admin --> UC23
+Admin --> UC30
+Mgmt --> UC05
+Support --> UC29
+Customer --> UC15
+Mgmt --> UC14
+Mgmt --> UC17
+Customer --> UC25
+Mgmt --> UC25
+
+' ----- Includes / extends (only where the text supports them) -----
+UC10 ..> UC09  : <<include>>
+UC10 ..> UC12  : <<include>>
+UC10 ..> UC13  : <<include>>
+UC10 ..> UC14  : <<include>>
+UC10 ..> UC26  : <<include>>
+UC10 ..> UC27  : <<include>>
+UC10 ..> UC18  : <<include>>
+UC10 ..> UC24  : <<include>>
+UC10 ..> UC05  : <<include>>
+UC09 ..> UC20  : <<include>>
+UC04 ..> UC05  : <<include>>
+UC11 ..> UC10  : <<extend>>
+UC15 ..> UC10  : <<extend>>
+UC21 ..> UC20  : <<extend>>
+UC25 ..> UC24  : <<extend>>
+
+' ----- External systems -----
+UC18 --> ElectroCo
+UC18 --> AquaCo
+UC18 --> TopUpNet
+UC18 --> NetCo
+TopUpNet --> UC19
+UC24 --> NotifProv
+@enduml
