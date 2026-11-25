@@ -25,6 +25,7 @@
 | 21 | 2026-11-25 | Youssef | Design: state | Claude (Sonnet 5.5) | See P-ST1 below | Mermaid state diagram with the 8 states, the 9 transitions from section 2.5, a start arrow to Initiated, end arrows for Completed, Rejected and Refunded, a note that Unknown is never refunded automatically, a note that FR-27 is not decided, and a transition table | Accepted: checked against section 2.5. Only the 9 allowed transitions are used, there is no Unknown to Refunded, and the retries are not drawn as extra transitions. The 8 names and their casing match the PaymentState enum in the class diagram, and both sequence diagrams use only these transitions. Added a note on Refunded (HOLD_RELEASE, final) to match the refund diagram. 
 | 22 | 2026-11-25 | Youssef | Design: ER | Claude (Sonnet 5.5) | See P-ER1 below | Mermaid erDiagram with 15 tables, primary and foreign keys, money columns as DECIMAL, a unique `idempotency_key` and a unique `biller_reference` on `payments`, a comment marking `ledger_entries` as append-only, and relationships between all tables | Fixed: the AI followed my prompt, but my class list did not match our class diagram. It added `holds` and `commissions` as tables although a hold is a pair of ledger entries and COMMISSION is an entry type. It used `payment_status_histories` and `settlement_files` while the class diagram says `PaymentStateHistory` and `SettlementRecord`. I renamed them to `payment_state_histories` and `settlement_records`. I removed `holds` and `commissions` and stored them as `HOLD` and `COMMISSION` ledger entries linked by `payment_id` and `reference`, so no balance or status column is updated. Mermaid does not accept `DECIMAL(12,2)`, so the precision is in comments and goes into the migration. Append-only cannot be drawn, so it is enforced in the migration. |
 | 23 | 2026-11-25 | Amr | Requirements | Claude (Opus) | Asked it to check the diagrams and suggest a decision and reason for each ambiguity row that matches our diagrams | Checked the 6 diagrams against the brief and suggested a decision and reason for all 35 ambiguity rows, chosen to match the diagrams so they would not need changes. | Fixed: the first suggestions for rows 2, 4, 23 and 29 would have required diagram changes, so I asked for decisions that match the existing diagrams. Row 28 (FR-27) and row 31 were deferred to Phase 2 so the diagrams' "not decided" notes stay correct. I checked each reason against the brief section in the Source column and against the diagrams. |
+| 24 | 2026-11-25 | Ahmed | Phase-1 Review & Release | Gemini (Assistant) | Reviewed CI/CD workflow, Docker Compose healthchecks, repository cleanup, PR merge, and `phase-1` release tag sync | Added `docker build -t paylink .` to `.github/workflows/ci.yml`, updated `docker-compose.yml` to `postgres:16-alpine` with a `pg_isready` healthcheck and `depends_on` health condition, removed stray duplicate directories, merged open PRs (`#17` / `#18`), and moved the `phase-1` Git tag to the latest commit (`7e95177`) with green CI checks. | Fixed: Verified CI workflow green status on `main`, ensured no unmerged PRs or stale tag commits remained before marking Phase-1 ready for TA review. |
 
 ## Full prompts
 
@@ -519,3 +520,21 @@
 **Constraints:** At least 10 tables, primary and foreign keys, money as DECIMAL(12,2), Payment has a unique idempotency_key, ledger entries are append-only, table names match the class names in snake_case plural.
 
 **Output:** Mermaid erDiagram source only.
+
+---
+
+### P-AMBIG1: Phase-1 finalization, CI/CD & release tag check
+
+**Role:** You are a DevOps and release engineer reviewing a repository before Phase-1 grading.
+
+**Context:** PayLink backend repository (`AhmedRadwan709/paylink`) after completing requirements, design diagrams, and ambiguity decisions.
+
+**Task:** Check CI/CD configuration, Docker Compose database readiness, repository layout cleanliness, open pull requests, and the `phase-1` Git tag so the tag points to the finalized `main` commit with a passing build.
+
+**Constraints:**
+- Keep `postgres:16-alpine` with a `pg_isready` healthcheck and `service_healthy` dependency in `docker-compose.yml`.
+- Include Docker image build verification in `.github/workflows/ci.yml`.
+- Ensure no unmerged PR changes are left out of `phase-1` and verify the tag points to the latest commit on `main`.
+
+**Output:** Step-by-step verification and Git commands to update and push the `phase-1` tag.
+```[cite: 5]
