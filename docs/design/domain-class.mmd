@@ -209,7 +209,6 @@ classDiagram
     LedgerEntry "1" -- "0..1" Commission : credited by
 
     note for Wallet "Balances are derived from LedgerEntry, never stored. A wallet belongs to one customer or one agent, or to PayLink itself (system wallet) when it has neither."
-    note for LedgerEntry "Append-only: never updated or deleted. A hold is a pair of entries, not a class. Corrections add a reversing entry. HOLD: available down, held up. HOLD_RELEASE: held down, available up. CHARGE: held down. TOP_UP and REFUND: available up. FEE_INCOME goes to the PayLink system wallet. COMMISSION goes to the agent wallet."
     note for Payment "OPEN: FR-27 refunds a Completed payment, but section 2.5 says Completed is final. Not decided here."
     note for Biller "NetCo (DAILY_CSV_BATCH) is optional."
     note for FeeRule "Values come from configuration. Promotion rules point to one Biller, other rules to a BillerService."
