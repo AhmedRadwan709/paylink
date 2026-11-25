@@ -1,0 +1,194 @@
+classDiagram
+    direction TB
+
+    class VerificationLevel {
+        <<enumeration>>
+        BASIC
+        VERIFIED
+    }
+
+    class EntryType {
+        <<enumeration>>
+        TOP_UP
+        HOLD
+        HOLD_RELEASE
+        CHARGE
+        FEE_INCOME
+        COMMISSION
+        REFUND
+    }
+
+    class PaymentState {
+        <<enumeration>>
+        Initiated
+        FundsHeld
+        SentToBiller
+        Completed
+        Failed
+        Unknown
+        Rejected
+        Refunded
+    }
+
+    class ProtocolType {
+        <<enumeration>>
+        REST_JSON
+        SOAP_XML
+        ASYNC_REST
+        DAILY_CSV_BATCH
+    }
+
+    class FeeRuleType {
+        <<enumeration>>
+        FIXED
+        PERCENTAGE_WITH_MINIMUM
+        TIERED
+        PROMOTION
+    }
+
+    class NotificationChannel {
+        <<enumeration>>
+        SMS
+        EMAIL
+        PUSH
+    }
+
+    class NotificationStatus {
+        <<enumeration>>
+        PENDING
+        SENT
+        UNDELIVERED
+    }
+
+    class Customer {
+        name : String
+        mobileNumber : String
+        verificationLevel : VerificationLevel
+        verifiedAt : DateTime
+        blocked : Boolean
+        blockedUntil : DateTime
+    }
+
+    class Agent {
+        name : String
+    }
+
+    class Wallet {
+        /availableBalance : Decimal
+        /heldBalance : Decimal
+    }
+
+    class LedgerEntry {
+        entryType : EntryType
+        amount : Decimal
+        reference : String
+        createdAt : DateTime
+    }
+
+    class Biller {
+        name : String
+        protocolType : ProtocolType
+        active : Boolean
+    }
+
+    class BillerService {
+        name : String
+        requiredInputFields : String[]
+        minAmount : Decimal
+        maxAmount : Decimal
+        active : Boolean
+    }
+
+    class Payment {
+        billerReference : String [unique]
+        billerInputs : String[]
+        amount : Decimal
+        fee : Decimal
+        total : Decimal
+        state : PaymentState
+        reason : String
+        createdAt : DateTime
+    }
+
+    class PaymentStateHistory {
+        state : PaymentState
+        changedAt : DateTime
+        reason : String
+    }
+
+    class IdempotencyKey {
+        keyValue : String [unique]
+        createdAt : DateTime
+    }
+
+    class FeeRule {
+        ruleType : FeeRuleType
+        fixedAmount : Decimal
+        percentage : Decimal
+        minimumFee : Decimal
+        tierThreshold : Decimal
+        feeUpToThreshold : Decimal
+        feeAboveThreshold : Decimal
+        promotionStart : Date
+        promotionEnd : Date
+    }
+
+    class Notification {
+        channel : NotificationChannel
+        templateName : String
+        status : NotificationStatus
+        retryCount : Integer
+        createdAt : DateTime
+    }
+
+    class AuditLog {
+        actor : String
+        occurredAt : DateTime
+        reason : String
+        action : String
+    }
+
+    class SettlementRecord {
+        billerReference : String
+        amount : Decimal
+        settlementDate : Date
+    }
+
+    class ReconciliationItem {
+        reportDate : Date
+        difference : String
+    }
+
+    Customer "0..1" -- "1" Wallet : owns
+    Agent "0..1" -- "1" Wallet : owns
+    Wallet "1" -- "0..*" LedgerEntry : has
+    LedgerEntry "0..1" -- "0..1" LedgerEntry : reverses
+    Payment "0..1" -- "0..*" LedgerEntry : moves money through
+
+    Biller "1" -- "1..*" BillerService : offers
+    BillerService "1" -- "0..*" Payment : paid through
+    Customer "1" -- "0..*" Payment : pays
+    Agent "0..1" -- "0..*" Payment : pays on behalf
+
+    Payment "1" -- "1" IdempotencyKey : identified by
+    Payment "1" -- "1..*" PaymentStateHistory : records
+
+    BillerService "0..1" -- "0..*" FeeRule : priced by
+    Biller "0..1" -- "0..*" FeeRule : promotion for
+
+    Payment "1" -- "0..*" Notification : triggers
+    Customer "1" -- "0..*" Notification : receives
+
+    LedgerEntry "0..1" -- "1..*" AuditLog : audited by
+    Payment "0..1" -- "0..*" AuditLog : audited by
+
+    Biller "1" -- "0..*" SettlementRecord : sends
+    SettlementRecord "0..1" -- "0..*" ReconciliationItem : compared in
+    Payment "0..1" -- "0..*" ReconciliationItem : compared in
+
+    note for Wallet "Balances are derived from LedgerEntry, never stored. A wallet belongs to one customer or one agent, or to PayLink itself (system wallet) when it has neither."
+    note for LedgerEntry "Append-only: never updated or deleted. A hold is a pair of entries, not a class. Corrections add a reversing entry. HOLD: available down, held up. HOLD_RELEASE: held down, available up. CHARGE: held down. TOP_UP and REFUND: available up. FEE_INCOME goes to the PayLink system wallet. COMMISSION goes to the agent wallet."
+    note for Payment "OPEN: FR-27 refunds a Completed payment, but section 2.5 says Completed is final. Not decided here."
+    note for Biller "NetCo (DAILY_CSV_BATCH) is optional."
+    note for FeeRule "Values come from configuration. Promotion rules point to one Biller, other rules to a BillerService."
+    note for AuditLog "Records who, when, why and what for every money movement and admin action."
