@@ -1,0 +1,59 @@
+sequenceDiagram
+    autonumber
+    participant Customer
+    participant API
+    participant PaymentService
+    participant Wallet
+    participant BillerAdapter
+    participant ElectroCo
+    participant NotificationService
+    participant AuditLog
+
+    Note over Customer,AuditLog: Refund a failed payment - ElectroCo payment, bill 350.00 EGP, fee 2.50 EGP, total 352.50 EGP held
+    Note over Customer,AuditLog: Out of scope: FR-27 (customer requests a refund of a COMPLETED payment, support approves it). It contradicts section 2.5 where Completed is final. Not decided here
+
+    %% Starting point - the payment becomes Failed
+    alt (a) the biller refuses while the payment is SentToBiller
+        Note over PaymentService: Payment is SentToBiller. The HOLD of 352.50 EGP is in place
+        ElectroCo-->>BillerAdapter: refused (error code)
+        BillerAdapter-->>PaymentService: refused
+        Note over PaymentService: Payment SentToBiller to Failed (recorded in PaymentStateHistory)
+    else (b) the payment was Unknown and is settled later
+        Note over PaymentService: Payment is Unknown. Money stays held. No refund yet
+        alt the biller later refuses
+            PaymentService->>BillerAdapter: re-query payment (biller reference), retry after 1, 5 or 15 minutes
+            BillerAdapter->>ElectroCo: re-query payment (biller reference)
+            ElectroCo-->>BillerAdapter: refused
+            BillerAdapter-->>PaymentService: refused
+        else reconciliation finds no payment
+            Note over PaymentService: Reconciliation (nightly, not shown here) finds no payment for this biller reference
+        end
+        Note over PaymentService: Payment Unknown to Failed (recorded in PaymentStateHistory)
+    end
+
+    Note over PaymentService,Wallet: Only a Failed payment is refunded. A payment in Unknown is NEVER refunded automatically. Unknown to Refunded is not allowed
+
+    %% Refund - Failed to Refunded
+    PaymentService->>PaymentService: check that the payment state is Failed
+    PaymentService->>Wallet: release the hold 352.50 EGP (biller reference)
+    Wallet->>Wallet: append HOLD_RELEASE ledger entry 352.50 EGP (balances are derived from the ledger, never overwritten)
+    Wallet->>AuditLog: audit HOLD_RELEASE 352.50 EGP (who, when, why, what)
+    Wallet-->>PaymentService: hold released
+    Note over PaymentService: Payment Failed to Refunded (recorded in PaymentStateHistory)
+
+    %% Notification
+    PaymentService->>NotificationService: notify failure with a clear reason
+    NotificationService-->>Customer: SMS with a clear reason (hard case 3)
+    NotificationService-->>Customer: push message with a clear reason
+    Note over NotificationService: If an SMS fails it is retried 3 times, then marked undelivered. The payment stays Refunded
+
+    PaymentService-->>API: Refunded, payment reference, no charge
+    API-->>Customer: payment failed, funds released to the wallet
+    Note over API,Customer: If the payment was Unknown, the customer was already told it is being processed. The result shows when they next view the payment
+
+    %% Refunded is final
+    opt a second refund request for the same payment
+        PaymentService->>PaymentService: second refund request for the payment
+        Note over PaymentService,Wallet: Refunded is final. No further transition is allowed. The request changes nothing, the state is unchanged and no second HOLD_RELEASE is written
+        PaymentService-->>API: Refunded (unchanged)
+    end
