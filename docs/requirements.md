@@ -41,7 +41,7 @@ Only stakeholders named in the brief are listed. The card payment provider and t
 **Story:** As a customer, I want to be upgraded to verified so that my daily payment limit is raised.
 
 **Acceptance criteria**
-1. **Given** my account is Basic, **when** I am upgraded to Verified, **then** my verification level changes to "Verified" and the change is recorded with a timestamp.
+1. **Given** my account is Basic, **when** I submit my national ID, **then** my verification level changes to "Verified" and the time is recorded.
 2. **Given** my account is Verified, **when** I make bill payments, **then** my daily limit is 30,000 EGP and each single payment must still be between 5 and 10,000 EGP.
 3. **Given** my upgrade is not completed, **when** I make payments, **then** my account stays Basic and the 5,000 EGP daily limit still applies.
 
@@ -367,7 +367,7 @@ Only stakeholders named in the brief are listed. The card payment provider and t
 **Story:** As an **agent**, I want to **pay a bill on behalf of a customer** so that **customers without the app can pay at my shop and I can earn commission.**
 
 **Acceptance criteria**
-1. **Given** a customer asks me to pay their 350.00 EGP ElectroCo bill, **when** I submit the payment, **then** the payment follows the same life cycle as any other payment, with a fee of 2.50 EGP and a total of 352.50 EGP.
+1. **Given** a customer asks me to pay their 350.00 EGP ElectroCo bill, **when** I submit the payment, **then** the payment follows the same life cycle as any other payment, with a fee of 2.50 EGP and a total of 352.50 EGP. The customer must be registered; the amount is debited from my agent wallet.
 2. **Given** I submit a payment on behalf of a customer, **when** the biller refuses it, **then** the payment becomes Failed and I earn no commission.
 
 #### US-32: Agent commission credited on completion
@@ -557,7 +557,7 @@ Only stakeholders named in the brief are listed. The card payment provider and t
 2. **Given** my payment is not Completed (for example Failed, Rejected or Unknown), **when** I request a refund, **then** the request is refused.
 3. **Given** a payment belongs to another customer, **when** I try to request a refund for it, **then** the request is refused.
 
-*Note: the payment's state after approval is not decided yet. See ambiguity row 28.*
+*Note: deferred to Phase 2 (FR-27 is a Could). See ambiguity row 28.*
 
 #### US-49: Approve a refund request
 - **Linked FR:** FR-27
@@ -570,7 +570,7 @@ Only stakeholders named in the brief are listed. The card payment provider and t
 2. **Given** a refund request is already approved, **when** I try to approve it again, **then** no second refund is made.
 3. **Given** I am not a support employee, **when** I try to approve a refund request, **then** the request is refused and nothing is refunded.
 
-*Note: the payment's state after approval is not decided yet. See ambiguity row 28.*
+*Note: deferred to Phase 2 (FR-27 is a Could). See ambiguity row 28.*
 
 #### US-50: View daily totals
 - **Linked FR:** FR-28
@@ -616,44 +616,44 @@ Priorities are taken directly from the requirement table in the brief (section 3
 
 **Won't (this project):** none
 
-Payment Processing and the wallet are the foundation of PayLink. If anything goes wrong, such as a customer being charged twice or charged for a payment the biller never received, the company loses trust and money and may face regulators. That is why they have the most Musts. The Should stories add extra protection and convenience, for example the velocity rule, editing fees and limits without redeploying, and comparing PayLink's payments with the settlement file to spot differences. Without them, a customer can still pay a bill correctly. The Could stories come last because NetCo is optional in the brief and the refund stories depend on an open question (row 28), since the brief says a Completed payment is final. In Phase 2 we will build the Musts first, then the Shoulds, and the Coulds only if there is time left.
+Payment Processing and the wallet are the foundation of PayLink. If anything goes wrong, such as a customer being charged twice or charged for a payment the biller never received, the company loses trust and money and may face regulators. That is why they have the most Musts. The Should stories add extra protection and convenience, for example the velocity rule, editing fees and limits without redeploying, and comparing PayLink's payments with the settlement file to spot differences. Without them, a customer can still pay a bill correctly. The Could stories come last because NetCo is optional in the brief and the refund stories depend on a decision deferred to Phase 2 (row 28), since the brief says a Completed payment is final. In Phase 2 we will build the Musts first, then the Shoulds, and the Coulds only if there is time left.
 
 ## 6. Ambiguities and decisions
 
 | # | Source in brief | Question | Options | Decision | Reason |
 |---|---|---|---|---|---|
-| 1 | FR-4 / 2.1 | Does an agent need their own registered account to accept cash top-ups for a customer? | (a) yes, registered agent account (b) any shop can do it | | |
-| 2 | FR-2 | Who upgrades a customer to verified, and what does the customer need to provide? | (a) support/admin approves manually (b) automatic after submitting ID | | |
-| 3 | FR-4 / 2.6 | Do the daily limits apply to wallet top-ups, or only to bill payments? | (a) payments only (b) both | | |
-| 4 | FR-1 | Which details are required to register? | (a) name, mobile, password (b) also national ID | | |
-| 5 | FR-4 / 2.6 | Is there a fee on wallet top-ups? (The 1.5% fee is for mobile top-up bills, not wallet funding.) | (a) no fee (b) a fee | | |
-| 6 | 2.6 | Does the daily limit reset at midnight Cairo time or after a rolling 24 hours? | (a) midnight Cairo (b) rolling 24h | | |
-| 7 | 2.4, 3.1 Biller Catalog | Which input fields do AquaCo and NetCo require? The brief names only meter number and phone number. | Meter number for AquaCo, account number for NetCo / team defines them | | |
-| 8 | FR-6, FR-7 | Are disabled billers hidden from customers or shown as unavailable? | Hidden / shown but cannot be selected | | |
-| 9 | FR-6 | Can an admin re-enable a disabled biller or service? | Yes / no, add a new one instead | | |
-| 10 | FR-6 | What happens to payments already in progress when a biller is disabled? | They continue normally / they are stopped | | |
-| 11 | 3.1 Biller Catalog, 2.6 | How do a service's min and max amounts relate to the global 5–10,000 EGP range? | The stricter of the two applies / catalog values must fall inside the global range | | |
-| 12 | FR-18, 2.6 | Does the daily limit count only Completed payments, or also held and Unknown ones? | Completed only / Completed + held + Unknown | | |
-| 13 | FR-18, 2.5 | Is exactly 5 or 10,000 EGP allowed, and is an over-limit request a Rejected payment or refused before a payment is created? | Limits inclusive or exclusive / Rejected payment record or refused before creation | | |
-| 14 | 2.4 TopUpNet, 2.5 | After TopUpNet replies "accepted", what state is the payment in until the callback arrives? | SentToBiller / Unknown | | |
-| 15 | 2.6 Retries, FR-13 | Are the 1, 5 and 15 minutes counted from when the payment became Unknown, or from the previous retry? | From becoming Unknown / from the previous retry | | |
-| 16 | 2.4 AquaCo | Should PayLink stop an AquaCo payment above the bill amount before calling AquaCo? | Check before calling / let AquaCo refuse and mark Failed | | |
-| 17 | 2.5, FR-13 | If a re-query shows the biller has no record of the payment, can it become Failed or must it wait for reconciliation? | Becomes Failed / stays Unknown until reconciliation | | |
-| 18 | 2.4 TopUpNet, 2.6 Biller timeout | Does the 10-second timeout apply to TopUpNet's "accepted" reply, and what happens if the callback never arrives? | Timeout applies to the reply; a missing callback makes it Unknown and starts retries / no timeout, wait for reconciliation | | |
-| 19 | FR-14, hard case 6 | What happens if a callback contradicts the first one ("failed" after "success") or arrives for a payment that is already final? | Ignore and log it for support / flag it in the reconciliation report | | |
-| 20 | 2.6 Rounding, FR-16 | Exact decimals are required, but how are fees and commissions rounded (e.g. 1.5% of 123.45 = 1.85175)? | Round to 2 decimals half-up / half-even (banker's) / round fee and commission separately | | |
-| 21 | 2.6 Promotion | Are promotion dates inclusive, in Cairo time, and which fee applies if the promotion ends between inquiry and payment? | Fee at inquiry time / fee at payment time | | |
-| 22 | 2.6 Promotion, Agent commission | During a promotion the fee is 0, so is the agent's commission 0, or does PayLink pay it from its own funds? | Commission 0 / PayLink pays 40% of the normal fee | | |
-| 23 | FR-17 | When an agent pays for a customer, which wallet is debited and whose limits apply? | Customer's wallet / agent's wallet / agent collects cash; customer's or agent's limits | | |
-| 24 | FR-22, hard case 2 | Does a Rejected payment count as a "failure" for messages, and is a message sent when a payment becomes Unknown? | Rejected gets a message / only Failed; Unknown gets a "being processed" message / only an app status | | |
-| 25 | FR-23, 2.6 Notification retry | FR-23 says "failed notifications" but 2.6 names only SMS and email. Are push messages retried too? | Retry all channels / retry SMS and email only | | |
-| 26 | FR-19, 2.6 Velocity rule | Is the 60-second window rolling, and which payments count (all submitted, or only those that passed the other checks)? | Rolling window, all submitted / rolling window, accepted only / fixed minute | | |
-| 27 | FR-19, FR-21 | Does a block stop only new payments or also top-ups, and can support lift a velocity block early? | Payments only / payments and top-ups; support can / cannot lift it early | | |
-| 28 | FR-27 vs 2.5, FR-11 | **Contradiction:** FR-27 refunds a Completed payment, but 2.5 says Completed is final and only Failed leads to Refunded. How is a completed payment refunded? | Add a Completed → Refunded transition / keep the payment Completed and record the refund as a separate reversing ledger entry / drop FR-27 (it is Could) | | |
-| 29 | FR-26, 2.2 step 9 | Only ElectroCo's settlement file is described. Do AquaCo and TopUpNet send settlement files too? | All billers send one / only ElectroCo; team defines the others | | |
-| 30 | FR-26, hard case 7 | Which differences go in the report? | In file but Failed in PayLink (hard case 7) / Completed in PayLink but missing from file / in file but unknown to PayLink / different amount | | |
-| 31 | FR-27 | On an approved refund, is the fee refunded and the agent's commission reversed? Can support reject a request? | Full total refunded and commission reversed / bill amount only; support can approve or reject | | |
-| 32 | FR-25, FR-21, FR-27 | Are support employee actions (block, unblock, refund approval) "admin actions" that must go in the audit log? | Yes, log them / no, only admin actions | | |
-| 33 | FR-28 | Is "payments" a count, an amount or both, and do "failures" include Rejected and Unknown? | Count and amount; Failed only / Failed, Rejected and Unknown | | |
-| 34 | 3.3 Performance | In the load test, does a "payment" count when it is accepted or only when it is Completed, and is any error rate allowed? | Accepted / Completed; 0% errors / a small allowed error rate | | |
-| 35 | 2.6 | Does the service fee count toward the daily limit? | (a) amount only (b) amount + fee | | |
+| 1 | FR-4 / 2.1 | Does an agent need their own registered account to accept cash top-ups for a customer? | (a) yes, registered agent account (b) any shop can do it | (a) Registered agent account with its own wallet | Commission is credited to the agent's wallet (2.6), so the agent needs an account |
+| 2 | FR-2 | Who upgrades a customer to verified, and what does the customer need to provide? | (a) support/admin approves manually (b) automatic after submitting ID | (b) Automatic after the customer submits their national ID; the time is recorded in verifiedAt | The use-case diagram links the upgrade to the customer only, and the class diagram stores verifiedAt |
+| 3 | FR-4 / 2.6 | Do the daily limits apply to wallet top-ups, or only to bill payments? | (a) payments only (b) both | (a) Payments only | 2.6 calls it the "daily payment limit" |
+| 4 | FR-1 | Which details are required to register? | (a) name, mobile, password (b) also national ID | Name and mobile number; no national ID at registration | Matches the Customer class and customers table (name, mobile number); the ID is only needed for the upgrade (row 2) |
+| 5 | FR-4 / 2.6 | Is there a fee on wallet top-ups? (The 1.5% fee is for mobile top-up bills, not wallet funding.) | (a) no fee (b) a fee | (a) No fee | 2.6 lists fees only for bill payments |
+| 6 | 2.6 | Does the daily limit reset at midnight Cairo time or after a rolling 24 hours? | (a) midnight Cairo (b) rolling 24h | (a) Midnight Cairo time | "Daily" means a calendar day, and it is simpler to explain and test |
+| 7 | 2.4, 3.1 Biller Catalog | Which input fields do AquaCo and NetCo require? The brief names only meter number and phone number. | Meter number for AquaCo, account number for NetCo / team defines them | Meter number for AquaCo, account number for NetCo | Input fields are catalog data (FR-6), so an admin can change them later |
+| 8 | FR-6, FR-7 | Are disabled billers hidden from customers or shown as unavailable? | Hidden / shown but cannot be selected | Hidden | Simplest for customers and matches US-09 |
+| 9 | FR-6 | Can an admin re-enable a disabled biller or service? | Yes / no, add a new one instead | Yes | Disabling is temporary; adding a new biller would split its payment history |
+| 10 | FR-6 | What happens to payments already in progress when a biller is disabled? | They continue normally / they are stopped | They continue normally | The biller may already have the request; stopping them would break the life cycle (FR-11) |
+| 11 | 3.1 Biller Catalog, 2.6 | How do a service's min and max amounts relate to the global 5–10,000 EGP range? | The stricter of the two applies / catalog values must fall inside the global range | Catalog values must fall inside the global range, and the stricter one applies | The global rule in 2.6 must always hold |
+| 12 | FR-18, 2.6 | Does the daily limit count only Completed payments, or also held and Unknown ones? | Completed only / Completed + held + Unknown | Completed + held + Unknown | Otherwise a customer could pass the limit by sending many payments at once |
+| 13 | FR-18, 2.5 | Is exactly 5 or 10,000 EGP allowed, and is an over-limit request a Rejected payment or refused before a payment is created? | Limits inclusive or exclusive / Rejected payment record or refused before creation | Inclusive (5 and 10,000 are allowed); an over-limit request becomes a Rejected payment | "Minimum and maximum" are allowed values; 2.5 has a Rejected state, and the record helps support (FR-20) |
+| 14 | 2.4 TopUpNet, 2.5 | After TopUpNet replies "accepted", what state is the payment in until the callback arrives? | SentToBiller / Unknown | SentToBiller | TopUpNet answered; Unknown is only for no answer within the timeout (2.5) |
+| 15 | 2.6 Retries, FR-13 | Are the 1, 5 and 15 minutes counted from when the payment became Unknown, or from the previous retry? | From becoming Unknown / from the previous retry | From when it became Unknown | Matches "after 1, 5 and 15 minutes" and is easy to test |
+| 16 | 2.4 AquaCo | Should PayLink stop an AquaCo payment above the bill amount before calling AquaCo? | Check before calling / let AquaCo refuse and mark Failed | Let AquaCo refuse and mark it Failed | The brief lists this as AquaCo behaviour we must handle; the hold is released (US-24) |
+| 17 | 2.5, FR-13 | If a re-query shows the biller has no record of the payment, can it become Failed or must it wait for reconciliation? | Becomes Failed / stays Unknown until reconciliation | Stays Unknown until reconciliation | 2.5 allows Unknown → Failed only on refusal or reconciliation; we never refund money the biller may have |
+| 18 | 2.4 TopUpNet, 2.6 Biller timeout | Does the 10-second timeout apply to TopUpNet's "accepted" reply, and what happens if the callback never arrives? | Timeout applies to the reply; a missing callback makes it Unknown and starts retries / no timeout, wait for reconciliation | The 10-second timeout applies to the "accepted" reply; a missing callback leaves the payment SentToBiller and it appears in the reconciliation report | The brief gives the callback no time limit ("minutes later") |
+| 19 | FR-14, hard case 6 | What happens if a callback contradicts the first one ("failed" after "success") or arrives for a payment that is already final? | Ignore and log it for support / flag it in the reconciliation report | Ignore and log it for support | Final states cannot change (2.5), and hard case 6 says ignore and log |
+| 20 | 2.6 Rounding, FR-16 | Exact decimals are required, but how are fees and commissions rounded (e.g. 1.5% of 123.45 = 1.85175)? | Round to 2 decimals half-up / half-even (banker's) / round fee and commission separately | Round to 2 decimals half-up; round the fee first, then calculate the commission from the rounded fee | EGP has 2 decimals, and the commission should come from the fee actually charged |
+| 21 | 2.6 Promotion | Are promotion dates inclusive, in Cairo time, and which fee applies if the promotion ends between inquiry and payment? | Fee at inquiry time / fee at payment time | Dates are inclusive, in Cairo time; the fee at payment time applies | The customer pays the rules in force when the money moves |
+| 22 | 2.6 Promotion, Agent commission | During a promotion the fee is 0, so is the agent's commission 0, or does PayLink pay it from its own funds? | Commission 0 / PayLink pays 40% of the normal fee | Commission 0 | 2.6 defines commission as 40% of the fee, and the fee is 0 |
+| 23 | FR-17 | When an agent pays for a customer, which wallet is debited and whose limits apply? | Customer's wallet / agent's wallet / agent collects cash; customer's or agent's limits | The customer must be registered; the agent collects cash and the agent's wallet is debited; the payment records both the customer and the agent, and the customer's limits apply | The class and ER diagrams link every payment to a customer and optionally to an agent |
+| 24 | FR-22, hard case 2 | Does a Rejected payment count as a "failure" for messages, and is a message sent when a payment becomes Unknown? | Rejected gets a message / only Failed; Unknown gets a "being processed" message / only an app status | Only Failed gets SMS and push; Rejected and Unknown are shown in the app response only | FR-22 says completion and failure; a Rejected payment is answered immediately |
+| 25 | FR-23, 2.6 Notification retry | FR-23 says "failed notifications" but 2.6 names only SMS and email. Are push messages retried too? | Retry all channels / retry SMS and email only | Retry SMS and email only | 2.6 gives the exact rule and names only SMS and email |
+| 26 | FR-19, 2.6 Velocity rule | Is the 60-second window rolling, and which payments count (all submitted, or only those that passed the other checks)? | Rolling window, all submitted / rolling window, accepted only / fixed minute | Rolling window, all submitted payments count | "In 60 seconds" means any 60-second period, and counting attempts stops abuse |
+| 27 | FR-19, FR-21 | Does a block stop only new payments or also top-ups, and can support lift a velocity block early? | Payments only / payments and top-ups; support can / cannot lift it early | Payments and top-ups; support can lift a velocity block early | A blocked account should not move money; support handles customer problems (FR-21) |
+| 28 | FR-27 vs 2.5, FR-11 | **Contradiction:** FR-27 refunds a Completed payment, but 2.5 says Completed is final and only Failed leads to Refunded. How is a completed payment refunded? | Add a Completed → Refunded transition / keep the payment Completed and record the refund as a separate reversing ledger entry / drop FR-27 (it is Could) | Deferred: FR-27 is a Could, so it is not designed in Phase 1. The life cycle stays exactly as in section 2.5, and the team decides before building it in Phase 2 | Keeps the life cycle and FR-11 unchanged; the diagrams mark FR-27 as not decided |
+| 29 | FR-26, 2.2 step 9 | Only ElectroCo's settlement file is described. Do AquaCo and TopUpNet send settlement files too? | All billers send one / only ElectroCo; team defines the others | Any biller can send a settlement file; ElectroCo's is built first | The diagrams link settlement records to every biller, not only ElectroCo |
+| 30 | FR-26, hard case 7 | Which differences go in the report? | In file but Failed in PayLink (hard case 7) / Completed in PayLink but missing from file / in file but unknown to PayLink / different amount | All four | 2.2 step 9 says the report shows any difference |
+| 31 | FR-27 | On an approved refund, is the fee refunded and the agent's commission reversed? Can support reject a request? | Full total refunded and commission reversed / bill amount only; support can approve or reject | Deferred with row 28 | FR-27 is not designed in Phase 1, so its refund details are decided together with row 28 in Phase 2 |
+| 32 | FR-25, FR-21, FR-27 | Are support employee actions (block, unblock, refund approval) "admin actions" that must go in the audit log? | Yes, log them / no, only admin actions | Yes, log them | They affect accounts and money, so who, when and why must be recorded |
+| 33 | FR-28 | Is "payments" a count, an amount or both, and do "failures" include Rejected and Unknown? | Count and amount; Failed only / Failed, Rejected and Unknown | Count and amount; failures are Failed payments only | FR-28 says failures per biller, and Rejected payments never reach a biller |
+| 34 | 3.3 Performance | In the load test, does a "payment" count when it is accepted or only when it is Completed, and is any error rate allowed? | Accepted / Completed; 0% errors / a small allowed error rate | Completed, against the ElectroCo mock, with 0 errors | Completed is what "payment" means for the business, and ElectroCo confirms immediately |
+| 35 | 2.6 | Does the service fee count toward the daily limit? | (a) amount only (b) amount + fee | (b) Amount + fee | The limit protects the money leaving the customer's wallet |
