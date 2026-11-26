@@ -8,7 +8,6 @@ actor "Agent" as Agent
 actor "Support employee" as Support
 actor "Admin" as Admin
 actor "PayLink management" as Mgmt
-actor "Regulator" as Regulator
 
 ' ===== External systems (right) =====
 actor "ElectroCo" as ElectroCo <<biller>>
@@ -126,7 +125,6 @@ Support --> UC29
 Customer --> UC15
 Mgmt --> UC14
 Mgmt --> UC17
-Regulator --> UC17
 Customer --> UC25
 Mgmt --> UC25
 
