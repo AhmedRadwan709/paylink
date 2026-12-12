@@ -31,6 +31,7 @@
 | 27 | 2026-12-12 | Amr | Code: Fees (refactor) | Claude (Opus) | See P27 below | Refactored calculate_fee from an if/elif chain into the Strategy pattern (FeeStrategy base, FixedFee, PercentageFeeWithMinimum, TieredFee and a service-to-strategy table) and listed 6 risks of its own answer. | Accepted the refactor: all 33 tests pass unchanged and ruff is clean; rounding stays in one place. Of its 6 risks I accepted 4 (the table edit is normal, two tiers match the brief, runtime changes to the table matter only for FR-24 later, unrounded strategy results are deliberate) and rejected 2 (a TypeError for a list input cannot happen with str input, and a Protocol instead of ABC is not clearer). My mistake: I left the paste placeholder in the prompt; the AI used the identical earlier version. |
 | 28 | 2026-12-12 | Amr | Code: Fees promotion (tests) | Claude (Opus) | See P28 below | Wrote 9 pytest tests for the promotion rule with fixed dates (inside, start and end inclusive, day before and after, other biller, no promotion, commission 0, 2 decimals) and listed open assumptions. | Fixed: added a test that a promotion needs both the biller and the date, otherwise the normal fee applies (the safe default the AI left open). Rejected three of its suggestions: case-insensitive biller names (names come from the Biller Catalog), an immutability test (that tests Python, not our rule) and start-after-end validation (that belongs to admin editing, FR-24). |
 | 29 | 2026-12-12 | Amr | Code: Fees promotion (implementation) | Claude (Opus) | See P29 below | Added a frozen Promotion dataclass, a PROMOTION_FEE constant, a _promotion_applies helper and three optional keyword-only parameters to calculate_fee; listed 6 risks of its answer. | Accepted the code: all 46 tests pass and ruff is clean; I checked the inclusive dates, the safe default when biller or date is missing, and that the Strategy table is unchanged. Of its 6 risks I accepted 4 (validation order, promotion covers the whole biller, caller converts to a Cairo date, one if/else is enough for the single override in the brief) and rejected 2 (start-after-end validation belongs to FR-24; the helper is useful, not unnecessary). |
+| 30 | 2026-12-12 | Amr | Code: DB connection + Accounts/Wallet models | Claude (Opus) | See P30 below | Wrote app/db/base.py (Base with a constraint naming convention), app/db/session.py (DATABASE_URL via pydantic-settings, engine, SessionLocal, get_db) and app/accounts/models.py (Customer, Agent, Wallet, Hold, LedgerEntry with Numeric(12,2), text enums with CHECK, unique payment_reference on holds, at-most-one-owner CHECK); listed 10 risks of its answer. | Fixed, after review with a second Claude chat used as a checker: added CHECK (amount > 0) on holds and comments explaining reference vs payment_reference. Accepted the naming convention, text enums and extra indexes. Deferred 3 suggestions: ledger amount sign CHECK (to be decided in Wallet TDD), append-only trigger, one-system-wallet index. Testing found that SQLAlchemy 2.1 defaults to psycopg 3, so I fixed DATABASE_URL to postgresql+psycopg2://. Checked with ruff, pytest (46 passed) and the CREATE TABLE SQL for all 5 tables. |
 
 ## Full prompts
 
@@ -658,3 +659,30 @@
 - The code must pass ruff with default rules.
 
 **Output:** The full new app/fees/calculator.py in one code block, then a short explanation of what changed, then anything you think could be risky or unnecessary in your answer.
+
+---
+
+### P30: Database connection and Accounts/Wallet models
+
+**Log entry:** 30 · **Date:** 2026-12-12 · **Tool:** Claude (Opus)
+
+**Context:** Same chat as the fee work. Before the structured prompt I gave extra context: the database libraries in requirements.txt, the local-development DATABASE_URL from docker-compose.yml, the five Accounts and Wallet tables from our ER diagram, the seven ledger entry types, that balances are calculated from the ledger, and the team decision to use payment_reference (unique on holds) instead of a payment_id foreign key because the payments table does not exist yet.
+
+**Role:** You are a Python backend developer who uses SQLAlchemy 2.0.
+
+**Context:** The project context is above. We are adding the database layer for the Accounts and Wallet module. Tables will be created later with Alembic migrations, not in this step.
+
+**Task:** Write the database connection and the SQLAlchemy models for customers, agents, wallets, ledger_entries and holds.
+
+**Constraints:**
+- app/db/base.py: a DeclarativeBase class named Base.
+- app/db/session.py: read DATABASE_URL with pydantic-settings, create the engine and a sessionmaker named SessionLocal, plus a FastAPI dependency get_db() that yields a session and closes it.
+- app/accounts/models.py: the five models, using SQLAlchemy 2.0 style (Mapped, mapped_column) and type hints.
+- Money columns use Numeric(12, 2) and Python Decimal, never float.
+- Use Python enums for verification level, entry type and hold status.
+- Add the unique constraints from the context (mobile_number, wallet customer_id and agent_id, hold payment_reference) and a CHECK constraint that a wallet has at most one owner.
+- Add a timezone-aware created_at with a server default on every table.
+- Do not add any business logic, API routes or table creation (no Base.metadata.create_all).
+- The code must pass ruff with default rules.
+
+**Output:** One code block per file (app/db/__init__.py, app/db/base.py, app/db/session.py, app/accounts/__init__.py, app/accounts/models.py), then a short explanation of each file, then anything risky or unnecessary in your answer.
