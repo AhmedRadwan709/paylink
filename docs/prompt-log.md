@@ -26,6 +26,7 @@
 | 22 | 2026-11-25 | Youssef | Design: ER | Claude (Sonnet 5.5) | See P-ER1 below | Mermaid erDiagram with 15 tables, primary and foreign keys, money columns as DECIMAL, a unique `idempotency_key` and a unique `biller_reference` on `payments`, a comment marking `ledger_entries` as append-only, and relationships between all tables | Fixed: the AI followed my prompt, but my class list did not match our class diagram. It added `holds` and `commissions` as tables although a hold is a pair of ledger entries and COMMISSION is an entry type. It used `payment_status_histories` and `settlement_files` while the class diagram says `PaymentStateHistory` and `SettlementRecord`. I renamed them to `payment_state_histories` and `settlement_records`. I removed `holds` and `commissions` and stored them as `HOLD` and `COMMISSION` ledger entries linked by `payment_id` and `reference`, so no balance or status column is updated. Mermaid does not accept `DECIMAL(12,2)`, so the precision is in comments and goes into the migration. Append-only cannot be drawn, so it is enforced in the migration. |
 | 23 | 2026-11-25 | Amr | Requirements | Claude (Opus) | Asked it to check the diagrams and suggest a decision and reason for each ambiguity row that matches our diagrams | Checked the 6 diagrams against the brief and suggested a decision and reason for all 35 ambiguity rows, chosen to match the diagrams so they would not need changes. | Fixed: the first suggestions for rows 2, 4, 23 and 29 would have required diagram changes, so I asked for decisions that match the existing diagrams. Row 28 (FR-27) and row 31 were deferred to Phase 2 so the diagrams' "not decided" notes stay correct. I checked each reason against the brief section in the Source column and against the diagrams. |
 | 24 | 2026-11-25 | Amr | Requirements | Claude (Opus) | "Youssef asked to add rows 36–39 (fee income wallet, ledger entry balance rules, Refunded timing, idempotency key scope); write them for the ambiguity table" | Wrote rows 36–39 with source, options, decision and reason, matching the class, ER and sequence diagrams. | Accepted: each decision matches what the diagrams already show; for row 39 the team chose system-wide because the ER marks idempotency_key as unique. |
+| 25 | 2026-12-12 | Amr | Code: Fees (tests) | Claude (Opus) | See P25 below | Wrote pytest tests for calculate_fee and calculate_commission with all story values, half-up rounding cases and a check for exactly 2 decimal places. | Fixed: deleted the last test because its comments contradicted themselves and it could not tell rounding the fee first from rounding the raw value (the AI admitted this). Changed an amount of 1.00 EGP to 5.00 because the minimum single payment is 5 EGP (2.6). Checked every expected value by hand. |
 
 ## Full prompts
 
@@ -520,3 +521,28 @@
 **Constraints:** At least 10 tables, primary and foreign keys, money as DECIMAL(12,2), Payment has a unique idempotency_key, ledger entries are append-only, table names match the class names in snake_case plural.
 
 **Output:** Mermaid erDiagram source only.
+
+---
+
+### P25: Fees and Commissions tests (TDD, red step)
+
+**Log entry:** 25 · **Date:** 2026-12-12 · **Tool:** Claude (Opus)
+
+**Context pasted before the prompt:** Project context (stack, Decimal rule, TDD), the fee, promotion, commission and rounding rules, and the worked examples from US-27 to US-32.
+
+**Role:** You are a Python developer who practises test-driven development.
+
+**Context:** The project context and fee rules are in my previous message. We are starting the Fees and Commissions module, and we write the tests before any code exists.
+
+**Task:** Write pytest unit tests for two functions that do not exist yet: calculate_fee(service_type, amount) and calculate_commission(fee), both imported from app.fees.calculator.
+
+**Constraints:**
+- Write only the tests. Do not write the implementation.
+- service_type is one of "electricity", "water", "mobile_topup", "internet".
+- Use decimal.Decimal for every amount, never float.
+- Use the exact values from the worked examples, including the boundary cases (the 1 EGP minimum and exactly 200.00 for internet).
+- Add one test that an unknown service type raises ValueError.
+- Leave the promotion rule out for now; it will be a separate step.
+- Give each test a clear name that says what it checks.
+
+**Output:** One code block with the full file tests/test_fees.py, then a short list of any assumptions you made.
