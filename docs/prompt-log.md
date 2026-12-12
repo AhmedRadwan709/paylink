@@ -29,6 +29,8 @@
 | 25 | 2026-12-12 | Amr | Code: Fees (tests) | Claude (Opus) | See P25 below | Wrote pytest tests for calculate_fee and calculate_commission with all story values, half-up rounding cases and a check for exactly 2 decimal places. | Fixed: deleted the last test because its comments contradicted themselves and it could not tell rounding the fee first from rounding the raw value (the AI admitted this). Changed an amount of 1.00 EGP to 5.00 because the minimum single payment is 5 EGP (2.6). Checked every expected value by hand. |
 | 26 | 2026-12-12 | Amr | Code: Fees (implementation) | Claude (Opus) | See P26 below | Wrote calculate_fee and calculate_commission with named constants, Decimal and ROUND_HALF_UP; suggested moving the test file from tests/tests/ to tests/. | Accepted the code: all fee tests pass and ruff is clean; I checked the minimum-fee order (max first, then round) and the <= for 200.00. Rejected the suggestion to move the test file: tests/tests/ is the team's existing structure set by the architecture lead, and moving only my file would make the tests inconsistent. |
 | 27 | 2026-12-12 | Amr | Code: Fees (refactor) | Claude (Opus) | See P27 below | Refactored calculate_fee from an if/elif chain into the Strategy pattern (FeeStrategy base, FixedFee, PercentageFeeWithMinimum, TieredFee and a service-to-strategy table) and listed 6 risks of its own answer. | Accepted the refactor: all 33 tests pass unchanged and ruff is clean; rounding stays in one place. Of its 6 risks I accepted 4 (the table edit is normal, two tiers match the brief, runtime changes to the table matter only for FR-24 later, unrounded strategy results are deliberate) and rejected 2 (a TypeError for a list input cannot happen with str input, and a Protocol instead of ABC is not clearer). My mistake: I left the paste placeholder in the prompt; the AI used the identical earlier version. |
+| 28 | 2026-12-12 | Amr | Code: Fees promotion (tests) | Claude (Opus) | See P28 below | Wrote 9 pytest tests for the promotion rule with fixed dates (inside, start and end inclusive, day before and after, other biller, no promotion, commission 0, 2 decimals) and listed open assumptions. | Fixed: added a test that a promotion needs both the biller and the date, otherwise the normal fee applies (the safe default the AI left open). Rejected three of its suggestions: case-insensitive biller names (names come from the Biller Catalog), an immutability test (that tests Python, not our rule) and start-after-end validation (that belongs to admin editing, FR-24). |
+| 29 | 2026-12-12 | Amr | Code: Fees promotion (implementation) | Claude (Opus) | See P29 below | Added a frozen Promotion dataclass, a PROMOTION_FEE constant, a _promotion_applies helper and three optional keyword-only parameters to calculate_fee; listed 6 risks of its answer. | Accepted the code: all 46 tests pass and ruff is clean; I checked the inclusive dates, the safe default when biller or date is missing, and that the Strategy table is unchanged. Of its 6 risks I accepted 4 (validation order, promotion covers the whole biller, caller converts to a Cairo date, one if/else is enough for the single override in the brief) and rejected 2 (start-after-end validation belongs to FR-24; the helper is useful, not unnecessary). |
 
 ## Full prompts
 
@@ -599,3 +601,60 @@
 - The code must pass ruff with default rules.
 
 **Output:** The full new app/fees/calculator.py in one code block, then a short explanation of what changed and why, then anything you think could be risky or unnecessary in your own answer.
+
+---
+
+### P28: Promotion fee tests (TDD, red step)
+
+**Log entry:** 28 · **Date:** 2026-12-12 · **Tool:** Claude (Opus)
+
+**Context:** Same chat as the earlier fee work; the AI already had the project context and the fee rules.
+
+**Role:** You are a Python developer who practises test-driven development.
+
+**Context:** Our fee module app/fees/calculator.py now uses the Strategy pattern (FeeStrategy, FixedFee, PercentageFeeWithMinimum, TieredFee and a FEE_STRATEGIES table), and calculate_fee(service_type, amount) passes 33 tests. We now add the promotion rule from section 2.6: during a promotion period the fee is 0 for one chosen biller, with configurable start and end dates. Our team decided that the dates are inclusive and that the fee at payment time applies.
+
+**Task:** Write new pytest tests only, in a new file tests/tests/test_fees_promotion.py, for this behaviour. Do not write the implementation.
+
+**Constraints:**
+- calculate_fee gets three new optional keyword-only parameters: biller (str or None), on_date (datetime.date or None) and promotion (a Promotion or None). Existing calls without them must behave exactly as before.
+- Promotion is a small immutable dataclass in app.fees.calculator with the fields biller, start and end (both datetime.date).
+- Test these cases, using a promotion for "ElectroCo" from 2026-12-01 to 2026-12-31:
+  1. ElectroCo electricity bill of 350.00 inside the period: fee 0.00 and total 350.00.
+  2. The start date and the end date themselves: fee 0.00 (inclusive).
+  3. The day before the start and the day after the end: normal fee 2.50.
+  4. An AquaCo water bill of 120.00 inside the period: normal fee 2.50.
+  5. No promotion given: normal fee 2.50 for ElectroCo.
+  6. The commission on the promotion fee is 0.00.
+  7. The returned fee still has exactly 2 decimal places.
+- Use decimal.Decimal for all money and datetime.date for dates. Never use float or today's real date.
+- Give each test a clear name that says what it checks.
+
+**Output:** One code block with the full file tests/tests/test_fees_promotion.py, then a short list of any assumptions you made.
+
+---
+
+### P29: Promotion fee implementation (TDD, green step)
+
+**Log entry:** 29 · **Date:** 2026-12-12 · **Tool:** Claude (Opus)
+
+**Context:** Same chat as the promotion tests. The full current calculator.py was pasted into the prompt.
+
+**Role:** You are a Python developer who practises test-driven development.
+
+**Context:** The promotion tests you wrote are now in tests/tests/test_fees_promotion.py and failing. I added one more test: if a promotion is given but the biller or the date is missing (None), the normal fee applies, because we cannot prove the promotion is valid. Below is our current app/fees/calculator.py, which uses the Strategy pattern and passes the 33 existing tests.
+
+[the full calculator.py was pasted here]
+
+**Task:** Change app/fees/calculator.py so that all existing tests and all new promotion tests pass.
+
+**Constraints:**
+- Add Promotion as a small frozen dataclass with the fields biller (str), start and end (datetime.date).
+- Add three optional keyword-only parameters to calculate_fee: biller, on_date and promotion, all defaulting to None. Existing calls without them must behave exactly as before.
+- The fee is 0.00 only when a promotion, a biller and a date are all given, the biller matches the promotion's biller exactly, and the date is between start and end, both inclusive. In every other case the normal strategy fee applies.
+- Keep the Strategy pattern and the FEE_STRATEGIES table as they are; do not turn the promotion into a new fee strategy class.
+- Keep a named constant for the promotion fee, keep Decimal and ROUND_HALF_UP, round in one place only, and never use float.
+- Do not change any test.
+- The code must pass ruff with default rules.
+
+**Output:** The full new app/fees/calculator.py in one code block, then a short explanation of what changed, then anything you think could be risky or unnecessary in your answer.

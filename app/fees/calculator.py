@@ -1,4 +1,6 @@
+import datetime
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 # Electricity and water: one fixed fee
@@ -13,11 +15,23 @@ INTERNET_THRESHOLD = Decimal("200.00")
 INTERNET_LOW_FEE = Decimal("2.00")
 INTERNET_HIGH_FEE = Decimal("4.00")
 
+# Promotion: the fee charged to the promoted biller during the promotion period
+PROMOTION_FEE = Decimal("0.00")
+
 # Agent commission: share of the (already rounded) service fee
 COMMISSION_RATE = Decimal("0.40")
 
 # Money precision: 2 decimal places
 CENT = Decimal("0.01")
+
+
+@dataclass(frozen=True)
+class Promotion:
+    """A fee-free period for one biller. Start and end dates are inclusive."""
+
+    biller: str
+    start: datetime.date
+    end: datetime.date
 
 
 class FeeStrategy(ABC):
@@ -79,12 +93,34 @@ def _to_cents(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def calculate_fee(service_type: str, amount: Decimal) -> Decimal:
+def _promotion_applies(
+    promotion: Promotion | None,
+    biller: str | None,
+    on_date: datetime.date | None,
+) -> bool:
+    """True only if we can prove the promotion covers this biller and date."""
+    if promotion is None or biller is None or on_date is None:
+        return False
+    return biller == promotion.biller and promotion.start <= on_date <= promotion.end
+
+
+def calculate_fee(
+    service_type: str,
+    amount: Decimal,
+    *,
+    biller: str | None = None,
+    on_date: datetime.date | None = None,
+    promotion: Promotion | None = None,
+) -> Decimal:
     """Return the service fee for a bill payment, rounded to 2 decimals."""
     strategy = FEE_STRATEGIES.get(service_type)
     if strategy is None:
         raise ValueError(f"Unknown service type: {service_type!r}")
-    return _to_cents(strategy.calculate(amount))
+    if _promotion_applies(promotion, biller, on_date):
+        fee = PROMOTION_FEE
+    else:
+        fee = strategy.calculate(amount)
+    return _to_cents(fee)
 
 
 def calculate_commission(fee: Decimal) -> Decimal:
