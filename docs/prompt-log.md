@@ -26,6 +26,9 @@
 | 22 | 2026-11-25 | Youssef | Design: ER | Claude (Sonnet 5.5) | See P-ER1 below | Mermaid erDiagram with 15 tables, primary and foreign keys, money columns as DECIMAL, a unique `idempotency_key` and a unique `biller_reference` on `payments`, a comment marking `ledger_entries` as append-only, and relationships between all tables | Fixed: the AI followed my prompt, but my class list did not match our class diagram. It added `holds` and `commissions` as tables although a hold is a pair of ledger entries and COMMISSION is an entry type. It used `payment_status_histories` and `settlement_files` while the class diagram says `PaymentStateHistory` and `SettlementRecord`. I renamed them to `payment_state_histories` and `settlement_records`. I removed `holds` and `commissions` and stored them as `HOLD` and `COMMISSION` ledger entries linked by `payment_id` and `reference`, so no balance or status column is updated. Mermaid does not accept `DECIMAL(12,2)`, so the precision is in comments and goes into the migration. Append-only cannot be drawn, so it is enforced in the migration. |
 | 23 | 2026-11-25 | Amr | Requirements | Claude (Opus) | Asked it to check the diagrams and suggest a decision and reason for each ambiguity row that matches our diagrams | Checked the 6 diagrams against the brief and suggested a decision and reason for all 35 ambiguity rows, chosen to match the diagrams so they would not need changes. | Fixed: the first suggestions for rows 2, 4, 23 and 29 would have required diagram changes, so I asked for decisions that match the existing diagrams. Row 28 (FR-27) and row 31 were deferred to Phase 2 so the diagrams' "not decided" notes stay correct. I checked each reason against the brief section in the Source column and against the diagrams. |
 | 24 | 2026-11-25 | Amr | Requirements | Claude (Opus) | "Youssef asked to add rows 36–39 (fee income wallet, ledger entry balance rules, Refunded timing, idempotency key scope); write them for the ambiguity table" | Wrote rows 36–39 with source, options, decision and reason, matching the class, ER and sequence diagrams. | Accepted: each decision matches what the diagrams already show; for row 39 the team chose system-wide because the ER marks idempotency_key as unique. |
+| 25 | 2026-12-12 | Amr | Code: Fees (tests) | Claude (Opus) | See P25 below | Wrote pytest tests for calculate_fee and calculate_commission with all story values, half-up rounding cases and a check for exactly 2 decimal places. | Fixed: deleted the last test because its comments contradicted themselves and it could not tell rounding the fee first from rounding the raw value (the AI admitted this). Changed an amount of 1.00 EGP to 5.00 because the minimum single payment is 5 EGP (2.6). Checked every expected value by hand. |
+| 26 | 2026-12-12 | Amr | Code: Fees (implementation) | Claude (Opus) | See P26 below | Wrote calculate_fee and calculate_commission with named constants, Decimal and ROUND_HALF_UP; suggested moving the test file from tests/tests/ to tests/. | Accepted the code: all fee tests pass and ruff is clean; I checked the minimum-fee order (max first, then round) and the <= for 200.00. Rejected the suggestion to move the test file: tests/tests/ is the team's existing structure set by the architecture lead, and moving only my file would make the tests inconsistent. |
+| 27 | 2026-12-12 | Amr | Code: Fees (refactor) | Claude (Opus) | See P27 below | Refactored calculate_fee from an if/elif chain into the Strategy pattern (FeeStrategy base, FixedFee, PercentageFeeWithMinimum, TieredFee and a service-to-strategy table) and listed 6 risks of its own answer. | Accepted the refactor: all 33 tests pass unchanged and ruff is clean; rounding stays in one place. Of its 6 risks I accepted 4 (the table edit is normal, two tiers match the brief, runtime changes to the table matter only for FR-24 later, unrounded strategy results are deliberate) and rejected 2 (a TypeError for a list input cannot happen with str input, and a Protocol instead of ABC is not clearer). My mistake: I left the paste placeholder in the prompt; the AI used the identical earlier version. |
 
 ## Full prompts
 
@@ -520,3 +523,79 @@
 **Constraints:** At least 10 tables, primary and foreign keys, money as DECIMAL(12,2), Payment has a unique idempotency_key, ledger entries are append-only, table names match the class names in snake_case plural.
 
 **Output:** Mermaid erDiagram source only.
+
+---
+
+### P25: Fees and Commissions tests (TDD, red step)
+
+**Log entry:** 25 · **Date:** 2026-12-12 · **Tool:** Claude (Opus)
+
+**Context pasted before the prompt:** Project context (stack, Decimal rule, TDD), the fee, promotion, commission and rounding rules, and the worked examples from US-27 to US-32.
+
+**Role:** You are a Python developer who practises test-driven development.
+
+**Context:** The project context and fee rules are in my previous message. We are starting the Fees and Commissions module, and we write the tests before any code exists.
+
+**Task:** Write pytest unit tests for two functions that do not exist yet: calculate_fee(service_type, amount) and calculate_commission(fee), both imported from app.fees.calculator.
+
+**Constraints:**
+- Write only the tests. Do not write the implementation.
+- service_type is one of "electricity", "water", "mobile_topup", "internet".
+- Use decimal.Decimal for every amount, never float.
+- Use the exact values from the worked examples, including the boundary cases (the 1 EGP minimum and exactly 200.00 for internet).
+- Add one test that an unknown service type raises ValueError.
+- Leave the promotion rule out for now; it will be a separate step.
+- Give each test a clear name that says what it checks.
+
+**Output:** One code block with the full file tests/test_fees.py, then a short list of any assumptions you made.
+
+---
+
+### P26: Fees and Commissions implementation (TDD, green step)
+
+**Log entry:** 26 · **Date:** 2026-12-12 · **Tool:** Claude (Opus)
+
+**Context:** Same chat as the fee tests; the AI already had the project context and the test file.
+
+**Role:** You are a Python developer who practises test-driven development.
+
+**Context:** The tests you wrote in tests/tests/test_fees.py are now in the repository and failing, because app/fees/calculator.py does not exist yet. I removed the last test (the one that could not tell the two rounding paths apart) and changed the amount 1.00 to 5.00 in the parametrized test, because the minimum single payment is 5 EGP.
+
+**Task:** Write the simplest implementation of calculate_fee(service_type, amount) and calculate_commission(fee) in app/fees/calculator.py that makes all the tests pass.
+
+**Constraints:**
+- Keep it simple: plain functions with if/elif. Do not use classes or design patterns yet; we will refactor later.
+- Use decimal.Decimal and ROUND_HALF_UP, and return values quantized to 2 decimal places. Never use float.
+- Put every business number (2.50, 1.5%, the 1 EGP minimum, 200, 2.00, 4.00, 40%) in named constants at the top of the file, not inside the logic.
+- Raise ValueError for an unknown service type.
+- Use type hints, and make sure the code passes ruff with default rules.
+
+**Output:** One code block with the full file app/fees/calculator.py, then explain each part of the code in 1–2 simple sentences.
+
+---
+
+### P27: Fees refactor into the Strategy pattern (TDD, refactor step)
+
+**Log entry:** 27 · **Date:** 2026-12-12 · **Tool:** Claude (Opus)
+
+**Context:** Same chat as the fee tests and implementation. I forgot to replace the placeholder with the code, so the AI used the calculator.py it had written earlier in the chat, which was identical to the committed file.
+
+**Role:** You are a senior Python developer reviewing and refactoring code.
+
+**Context:** Below is our current app/fees/calculator.py. All 32 tests in tests/tests/test_fees.py pass. The function calculate_fee uses an if/elif chain, so every new fee rule means editing this function.
+
+[paste the full current calculator.py here]
+
+**Task:** Refactor the fee calculation into the Strategy pattern, so that a new fee rule can be added by writing a new class and registering it, without editing existing code.
+
+**Constraints:**
+- Do not change the tests. The public functions calculate_fee(service_type, amount) and calculate_commission(fee) must keep the same names, parameters and results, and must stay importable from app.fees.calculator.
+- One small strategy class per rule: a fixed fee, a percentage fee with a minimum, and a tiered fee. Give them a common base with a calculate(amount) method.
+- Keep a simple mapping from service type to strategy. An unknown service type must still raise ValueError.
+- Keep using Decimal and ROUND_HALF_UP, round to 2 decimals in one place only, and never use float.
+- Keep every business number in named constants, not inside the classes.
+- Do not add the promotion rule yet.
+- Keep it simple: no factories, registries with decorators, dependency injection frameworks or extra layers.
+- The code must pass ruff with default rules.
+
+**Output:** The full new app/fees/calculator.py in one code block, then a short explanation of what changed and why, then anything you think could be risky or unnecessary in your own answer.
