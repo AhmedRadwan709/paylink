@@ -27,6 +27,7 @@
 | 23 | 2026-11-25 | Amr | Requirements | Claude (Opus) | Asked it to check the diagrams and suggest a decision and reason for each ambiguity row that matches our diagrams | Checked the 6 diagrams against the brief and suggested a decision and reason for all 35 ambiguity rows, chosen to match the diagrams so they would not need changes. | Fixed: the first suggestions for rows 2, 4, 23 and 29 would have required diagram changes, so I asked for decisions that match the existing diagrams. Row 28 (FR-27) and row 31 were deferred to Phase 2 so the diagrams' "not decided" notes stay correct. I checked each reason against the brief section in the Source column and against the diagrams. |
 | 24 | 2026-11-25 | Amr | Requirements | Claude (Opus) | "Youssef asked to add rows 36–39 (fee income wallet, ledger entry balance rules, Refunded timing, idempotency key scope); write them for the ambiguity table" | Wrote rows 36–39 with source, options, decision and reason, matching the class, ER and sequence diagrams. | Accepted: each decision matches what the diagrams already show; for row 39 the team chose system-wide because the ER marks idempotency_key as unique. |
 | 25 | 2026-12-12 | Amr | Code: Fees (tests) | Claude (Opus) | See P25 below | Wrote pytest tests for calculate_fee and calculate_commission with all story values, half-up rounding cases and a check for exactly 2 decimal places. | Fixed: deleted the last test because its comments contradicted themselves and it could not tell rounding the fee first from rounding the raw value (the AI admitted this). Changed an amount of 1.00 EGP to 5.00 because the minimum single payment is 5 EGP (2.6). Checked every expected value by hand. |
+| 26 | 2026-12-12 | Amr | Code: Fees (implementation) | Claude (Opus) | See P26 below | Wrote calculate_fee and calculate_commission with named constants, Decimal and ROUND_HALF_UP; suggested moving the test file from tests/tests/ to tests/. | Accepted the code: all fee tests pass and ruff is clean; I checked the minimum-fee order (max first, then round) and the <= for 200.00. Rejected the suggestion to move the test file: tests/tests/ is the team's existing structure set by the architecture lead, and moving only my file would make the tests inconsistent. |
 
 ## Full prompts
 
@@ -546,3 +547,26 @@
 - Give each test a clear name that says what it checks.
 
 **Output:** One code block with the full file tests/test_fees.py, then a short list of any assumptions you made.
+
+---
+
+### P26: Fees and Commissions implementation (TDD, green step)
+
+**Log entry:** 26 · **Date:** 2026-12-12 · **Tool:** Claude (Opus)
+
+**Context:** Same chat as the fee tests; the AI already had the project context and the test file.
+
+**Role:** You are a Python developer who practises test-driven development.
+
+**Context:** The tests you wrote in tests/tests/test_fees.py are now in the repository and failing, because app/fees/calculator.py does not exist yet. I removed the last test (the one that could not tell the two rounding paths apart) and changed the amount 1.00 to 5.00 in the parametrized test, because the minimum single payment is 5 EGP.
+
+**Task:** Write the simplest implementation of calculate_fee(service_type, amount) and calculate_commission(fee) in app/fees/calculator.py that makes all the tests pass.
+
+**Constraints:**
+- Keep it simple: plain functions with if/elif. Do not use classes or design patterns yet; we will refactor later.
+- Use decimal.Decimal and ROUND_HALF_UP, and return values quantized to 2 decimal places. Never use float.
+- Put every business number (2.50, 1.5%, the 1 EGP minimum, 200, 2.00, 4.00, 40%) in named constants at the top of the file, not inside the logic.
+- Raise ValueError for an unknown service type.
+- Use type hints, and make sure the code passes ruff with default rules.
+
+**Output:** One code block with the full file app/fees/calculator.py, then explain each part of the code in 1–2 simple sentences.
