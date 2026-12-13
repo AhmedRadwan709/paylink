@@ -474,4 +474,194 @@ class PaymentService:
             self.wallets = _LegacyWalletAdapter(wallet)
         else:
             self.wallets = _InMemoryWallets()
-        self.idempotency: IdempotencyRepository = idempotency or _InMemoryIdempot
+        self.idempotency: IdempotencyRepository = idempotency or _InMemoryIdempotency()
+        if fraud is not None:
+            self.fraud: FraudChecker = fraud
+        elif fraud_chain is not None:
+            self.fraud = _LegacyFraudAdapter(fraud_chain)
+        else:
+            self.fraud = _AllowAllFraud()
+        self._default_adapter: BillerAdapter = _DefaultBillerAdapter()
+        self._adapters: Mapping[str, BillerAdapter] | BillerAdapter | None = adapters
+        self._lock = threading.RLock()
+
+    def _adapter_for(self, service_code: str | None) -> BillerAdapter:
+        adapters = self._adapters
+        if adapters is None:
+            return self._default_adapter
+        if isinstance(adapters, Mapping):
+            if service_code is not None and service_code in adapters:
+                return adapters[service_code]
+            return adapters.get("default", self._default_adapter)
+        return adapters
+
+    def _find_record_for_callback(
+        self, candidate_id: str | None, biller_ref: str | None
+    ) -> PaymentRecord | None:
+        if candidate_id:
+            record = self.payments.get(candidate_id)
+            if record is not None:
+                return record
+        if biller_ref:
+            get_by_ref = getattr(self.payments, "get_by_biller_reference", None)
+            if callable(get_by_ref):
+                return get_by_ref(biller_ref)
+        return None
+
+    def process_payment(
+        self,
+        payment_id: str,
+        wallet_id: str,
+        amount: Decimal | float | str,
+        idempotency_key: str,
+        payment_reference: str | None = None,
+        biller_reference: str | None = None,
+        service_code: str | None = None,
+    ) -> PaymentRecord:
+        value = _to_decimal(amount)
+        with self._lock:
+            existing_id = self.idempotency.claim(idempotency_key, payment_id)
+            if existing_id is not None:
+                existing = self.payments.get(existing_id)
+                if existing is not None:
+                    return existing
+            record = PaymentRecord(
+                payment_id=payment_id,
+                wallet_id=wallet_id,
+                amount=value,
+                idempotency_key=idempotency_key,
+                payment_reference=payment_reference,
+                biller_reference=biller_reference,
+                service_code=service_code,
+            )
+            self.payments.save(record)
+
+            if not self.fraud.check(wallet_id, value):
+                record.transition(PaymentState.REJECTED)
+                self.payments.save(record)
+                return record
+
+            if self.wallets.balance(wallet_id) < value:
+                record.transition(PaymentState.REJECTED)
+                self.payments.save(record)
+                return record
+
+            hold_res = self.wallets.hold(wallet_id, value, payment_id, idempotency_key)
+            if hold_res is False:
+                record.transition(PaymentState.REJECTED)
+                self.payments.save(record)
+                return record
+            if isinstance(hold_res, str):
+                record.hold_id = hold_res
+
+            record.transition(PaymentState.FUNDS_HELD)
+            record.transition(PaymentState.SENT_TO_BILLER)
+            self.payments.save(record)
+
+            adapter = self._adapter_for(service_code)
+            try:
+                result = adapter.pay(record)
+                outcome = result.outcome
+            except TimeoutError:
+                outcome = BillerOutcome.TIMEOUT
+
+            return self._apply_biller_outcome(record, outcome)
+
+    def submit_payment(
+        self,
+        payment_id: str,
+        wallet_id: str,
+        amount: Decimal | float | str,
+        idempotency_key: str,
+        payment_reference: str | None = None,
+        biller_reference: str | None = None,
+        service_code: str | None = None,
+    ) -> PaymentRecord:
+        return self.process_payment(
+            payment_id=payment_id,
+            wallet_id=wallet_id,
+            amount=amount,
+            idempotency_key=idempotency_key,
+            payment_reference=payment_reference,
+            biller_reference=biller_reference,
+            service_code=service_code,
+        )
+
+    def get_payment(self, payment_id: str) -> PaymentRecord | None:
+        return self.payments.get(payment_id)
+
+    def handle_biller_callback(
+        self, payment_id: str, outcome: BillerOutcome | str | Mapping[str, Any]
+    ) -> PaymentRecord:
+        biller_ref: str | None = None
+        if isinstance(outcome, Mapping):
+            payload = outcome
+            target_id = payload.get("payment_id") or payload.get("payment_reference")
+            biller_ref = (
+                str(payload["biller_reference"])
+                if payload.get("biller_reference") is not None
+                else None
+            )
+            raw_outcome = payload.get("outcome", payload.get("status"))
+            resolved_id: str | None = str(target_id) if target_id is not None else payment_id
+        else:
+            raw_outcome = outcome
+            resolved_id = payment_id
+        parsed = _coerce_outcome(raw_outcome)
+        with self._lock:
+            record = self._find_record_for_callback(resolved_id, biller_ref)
+            if record is None:
+                raise KeyError(resolved_id or biller_ref or "")
+            if record.state in _TERMINAL_STATES:
+                return record
+            return self._apply_biller_outcome(record, parsed)
+
+    def resolve_unknown_payment(self, payment_id: str) -> PaymentRecord:
+        with self._lock:
+            record = self.payments.get(payment_id)
+            if record is None:
+                raise KeyError(payment_id)
+            if record.state != PaymentState.UNKNOWN:
+                return record
+            inquiry = BillInquiry(
+                payment_id=record.payment_id,
+                biller_reference=record.biller_reference,
+                service_code=record.service_code,
+                amount=record.amount,
+                payment_reference=record.payment_reference,
+            )
+            status = self._adapter_for(record.service_code).inquire(inquiry)
+            if status == BillerQueryStatus.CONFIRMED:
+                outcome = BillerOutcome.CONFIRMED
+            else:
+                outcome = BillerOutcome.REFUSED
+            return self._apply_biller_outcome(record, outcome)
+
+    def _apply_biller_outcome(
+        self, record: PaymentRecord, outcome: BillerOutcome
+    ) -> PaymentRecord:
+        if outcome == BillerOutcome.CONFIRMED:
+            self.wallets.charge(
+                record.wallet_id,
+                record.amount,
+                record.payment_id,
+                record.idempotency_key,
+                record.hold_id,
+            )
+            record.transition(PaymentState.CAPTURED)
+        elif outcome == BillerOutcome.REFUSED:
+            record.transition(PaymentState.FAILED)
+            self.wallets.release(
+                record.wallet_id,
+                record.amount,
+                record.payment_id,
+                record.idempotency_key,
+                record.hold_id,
+            )
+            record.transition(PaymentState.REFUNDED)
+        elif outcome == BillerOutcome.TIMEOUT:
+            record.transition(PaymentState.UNKNOWN)
+        else:
+            record.transition(PaymentState.SENT_TO_BILLER)
+        self.payments.save(record)
+        return record
