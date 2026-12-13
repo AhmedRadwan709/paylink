@@ -185,7 +185,42 @@ def test_down_mode_all_v1_routes_return_503(client):
     # admin stays reachable so the mode can be changed back
     assert client.post("/admin/mode", json={"mode": "normal"}).status_code == 200
 
+# ---------- input handling (A400) ----------
 
+BAD_REQUEST = ("Fault", {"FaultCode": "A400", "FaultText": "bad request"})
+
+
+@pytest.mark.parametrize("route", ["GetBill", "PayBill", "QueryTxn"])
+def test_malformed_xml_returns_a400_and_stores_nothing(client, route):
+    r = send(client, route, "<GetBillRequest><AccountNo>987654</AccountNo>")  # not closed
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/xml")
+    assert fields(r) == BAD_REQUEST
+    assert len(payments) == 0
+
+
+def test_get_bill_missing_account_no_returns_a400(client):
+    r = send(client, "GetBill", "<GetBillRequest></GetBillRequest>")
+    assert r.status_code == 200
+    assert fields(r) == BAD_REQUEST
+
+
+def test_pay_bill_missing_amount_returns_a400_and_stores_nothing(client):
+    r = send(
+        client, "PayBill",
+        "<PayBillRequest><TxnRef>T1</TxnRef><AccountNo>987654</AccountNo></PayBillRequest>",
+    )
+    assert r.status_code == 200
+    assert fields(r) == BAD_REQUEST
+    assert len(payments) == 0
+
+
+@pytest.mark.parametrize("amount", ["abc", "12.5.0", "NaN"])
+def test_pay_bill_non_numeric_amount_returns_a400_and_stores_nothing(client, amount):
+    r = pay_bill(client, amount=amount)
+    assert r.status_code == 200
+    assert fields(r) == BAD_REQUEST
+    assert len(payments) == 0
 # ---------- reset ----------
 
 def test_reset_clears_payments_and_restores_normal_mode(client):
