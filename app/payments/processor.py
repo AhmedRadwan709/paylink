@@ -195,7 +195,7 @@ class PaymentService:
         *,
         payment_id: str,
         wallet_id: str,
-        amount: Decimal | float | int | str,
+        amount: Decimal | float | str,
         idempotency_key: str,
         payment_reference: str | None = None,
         biller_reference: str = "",
