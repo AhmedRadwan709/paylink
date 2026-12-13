@@ -1,0 +1,79 @@
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.orm import Session
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _get_test_database_url() -> str:
+    """Return TEST_DATABASE_URL; skip locally if missing, fail in CI; refuse unsafe names."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        if os.environ.get("CI"):
+            pytest.fail(
+                "TEST_DATABASE_URL must be set in CI: database tests may not be skipped there.",
+                pytrace=False,
+            )
+        pytest.skip("TEST_DATABASE_URL is not set, so database tests are skipped.")
+    database_name = make_url(url).database
+    if database_name is None or not database_name.endswith("_test"):
+        pytest.fail(
+            "Refusing to run database tests: the database name in "
+            f"TEST_DATABASE_URL must end with '_test' (got {database_name!r}).",
+            pytrace=False,
+        )
+    return url
+
+
+def _upgrade_to_head(url: str) -> None:
+    """Run 'alembic upgrade head' against the given database URL.
+
+    migrations/env.py reads app.db.session.settings.database_url, which is built
+    from DATABASE_URL the first time app.db.session is imported. So we set
+    DATABASE_URL to the test URL while Alembic runs, and also override
+    settings.database_url in case the module was already imported.
+    """
+    # No alembic.ini file: avoids env.py calling fileConfig(), which would
+    # reconfigure logging in the middle of the test run.
+    config = Config()
+    config.set_main_option("script_location", (REPO_ROOT / "migrations").as_posix())
+
+    with patch.dict(os.environ, {"DATABASE_URL": url}):
+        from app.db.session import settings
+
+        with patch.object(settings, "database_url", url):
+            command.upgrade(config, "head")
+
+
+@pytest.fixture(scope="session")
+def db_engine() -> Iterator[Engine]:
+    """Engine for the test database, with the schema built once by Alembic."""
+    url = _get_test_database_url()
+    _upgrade_to_head(url)
+    engine = create_engine(url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db_session(db_engine: Engine) -> Iterator[Session]:
+    """A Session whose work is always rolled back when the test ends."""
+    connection = db_engine.connect()
+    outer_transaction = connection.begin()
+    # commit() and rollback() on this session only touch SAVEPOINTs inside the
+    # outer transaction, which is never committed.
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    try:
+        yield session
+    finally:
+        session.close()
+        outer_transaction.rollback()
+        connection.close()
