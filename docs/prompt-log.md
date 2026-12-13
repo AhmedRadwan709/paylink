@@ -39,6 +39,7 @@
 | 35 | 2026-12-13 | Amr | Code: Wallet slice 1 implementation (TDD green) | Claude (Opus) | See P35 below | Wrote app/accounts/service.py (exceptions, frozen Balance, ENTRY_EFFECTS table, amount validation, register_customer with a savepoint, top_up, get_balance from the ledger), the CHECK on LedgerEntry and a hand-written migration 7c1e4a9d2f58; listed 9 risks. | Accepted, after review with a second Claude chat used as a checker: kept its extra MAX_AMOUNT (technical limit of Numeric(12,2), avoids a database overflow) and catching the unique-constraint error instead of checking first (race-safe). Ruff (FURB157) asked for Decimal(0); fixed with --fix. Cleanup step from the review: moved the duplicated rounding into a shared app/money.py used by fees and wallet, and added a guard test that every EntryType has an ENTRY_EFFECTS line (its own risk list mentioned it). Deferred locking (slice 3), blocked-customer checks and unique top-up references. Verified: 74 passed locally, CI red then green then green. |
 | 36 | 2026-12-13 | Youssef | Code: AquaCo mock | Claude (sonnet5.5) | See P-AM1 below | Tests first, then a FastAPI XML mock (GetBill, PayBill, QueryTxn, modes normal/slow/error/down), 5 assumptions and a requirement-to-test table | Fixed (see next row): all 15 tests passed, but malformed XML or a missing field would crash with a plain 500, because the AI listed "no input hardening" as an assumption. Failing tests (752fc5f) were committed before the app (efa88cd). |
 | 37 | 2026-12-13 | Youssef | Code: AquaCo mock | Claude (sonnet5.5) | See P-AM2 below | Input handling: malformed XML, missing fields and non-numeric amounts return an A400 fault, with 8 new test cases | Accepted: checked that down and error still take priority and that Infinity and NaN are rejected. The tests and the fix were applied together, so the failing step for this fix is not in the history. |
+| 38 | 2026-12-13 | Youssef | Code: TopUpNet mock | Claude (sonnet5.5) | See P-TM1 below | Tests first, then a FastAPI JSON mock for TopUpNet: 202 accepted reply, admin flush that sends the callbacks, duplicate-callback switch, outcome switch, error and down modes, Decimal money, send_callback replaced by a fake in tests, 5 assumptions and a requirement-to-test table | Accepted: the tests failed first (module not found), then all passed once app.py was added. Checked that every callback goes through send_callback, tests make no network calls, amounts are Decimal and JSON numbers are rejected, and duplicate mode really sends two identical callbacks (hard case 6). No changes needed. |
 
 ## Full prompts
 
@@ -862,3 +863,41 @@ Behaviour:
 **Context pasted before the prompt:** none. Sent in the same chat as P-AM1, after the first answer.
 
 Do not rewrite everything. Change only input handling. If the request body is not valid XML, or a required field is missing, or Amount is not a valid decimal, return HTTP 200 with `<Fault><FaultCode>A400</FaultCode><FaultText>bad request</FaultText></Fault>` and store nothing. Add tests for: malformed XML, a missing AccountNo on GetBill, a missing Amount on PayBill, and a non-numeric Amount. Output only the changed parts of the test file and the app file.
+
+---
+
+### P-TM1: TopUpNet mock server
+
+**Context pasted before the prompt:** none (new chat). The prompt already contains the contract.
+
+**1. Context / Role:** You are a senior Python engineer working on a FastAPI project tested with pytest. The project is PayLink, a bill-payment backend in Egypt. I am building a MOCK server for the biller TopUpNet (mobile top-up, REST + JSON, asynchronous). TopUpNet first replies "accepted", then calls our callback URL minutes later with "success" or "failed", and sometimes calls the callback twice. The mock exists so I can test my adapter later, so it must fail on purpose.
+
+**2. Task:** Work in two stages and keep them separate. Stage 1: write the pytest tests for the mock. Stage 2: write the mock server that makes those tests pass. Before the code, list the assumptions you made because the input is incomplete.
+
+**3. Input:**
+Contract. All business routes are under /v1, JSON.
+- POST /v1/topup body {"reference": "R1", "phone": "01012345678", "amount": "50.00", "callback_url": "http://host/callback"} -> 202 {"reference": "R1", "status": "ACCEPTED"}
+- GET /v1/topup/{reference} -> 200 {"reference": "R1", "status": "ACCEPTED" | "SUCCESS" | "FAILED"} or 404 {"status": "NOT_FOUND"}
+- Admin helpers:
+  - POST /admin/mode body {"mode": "normal" | "error" | "down"}
+  - POST /admin/outcome body {"outcome": "success" | "failed"} sets the final result for later top-ups (default success)
+  - POST /admin/duplicate body {"enabled": true | false} when true, the callback is sent twice (default false)
+  - POST /admin/flush sends the pending callbacks NOW (test helper, replaces the real delay of minutes)
+  - POST /admin/reset clears everything and restores defaults
+
+Behaviour:
+- A valid top-up is stored with status ACCEPTED and a callback is queued. The reply never waits for the callback.
+- The callback is an HTTP POST to the request's callback_url with JSON {"reference": "R1", "status": "success"} or {"reference": "R1", "status": "failed"}. When /admin/flush is called, each queued callback is sent, the stored status becomes SUCCESS or FAILED, and with duplicate enabled the same callback is sent a second time.
+- Sending the callback must be done through one small function, send_callback(url, payload), so tests can replace it with a fake and record the calls. Do not make real network calls in tests.
+- Paying the same reference twice returns the first stored result and queues no second callback.
+- Amount must be a valid positive Decimal and phone must not be empty. Otherwise return 422 {"error_code": "T400", "message": "bad request"} and store nothing.
+- error mode: POST /v1/topup returns 500 {"error_code": "T500", "message": "internal error"}. down mode: every /v1 route returns 503.
+
+**4. Constraints:**
+- Money is ALWAYS Decimal in Python and a string with 2 decimals in JSON. Never float.
+- Files: mock_billers/topupnet/app.py and tests/tests/mock_billers/test_topupnet_mock.py. Add mock_billers/topupnet/__init__.py. Do not add an __init__.py inside the tests folder.
+- Tests use FastAPI TestClient, replace send_callback with a recording fake (monkeypatch), and cover: accepted reply, status query ACCEPTED then SUCCESS after flush, outcome failed, one callback after flush, two identical callbacks with duplicate enabled, duplicate reference queues one callback, invalid amount and empty phone, error and down modes, unknown reference 404, reset.
+- In-memory state only. Use the standard library plus the packages already in the project (fastapi, httpx). No new dependencies, no background threads or timers.
+- No extra endpoints or features.
+
+**5. Expected output:** In this order: (1) Assumptions (bullet list, at most 5). (2) The TEST file in one code block. (3) The APP file in one code block. (4) The single command to run the tests. Then a short table: Requirement | Test that covers it.
