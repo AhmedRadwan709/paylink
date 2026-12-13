@@ -1,7 +1,7 @@
 """Wallet service: customer registration, top-ups and balances."""
 
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -14,9 +14,9 @@ from app.accounts.models import (
     VerificationLevel,
     Wallet,
 )
+from app.money import CENT, to_cents
 
 # Money rules
-CENT = Decimal("0.01")
 MAX_DECIMAL_PLACES = 2
 MAX_AMOUNT = Decimal("9999999999.99")  # the largest value a Numeric(12, 2) column holds
 
@@ -51,11 +51,6 @@ class MobileNumberAlreadyRegistered(Exception):
 class Balance:
     available: Decimal
     held: Decimal
-
-
-def _to_cents(value: Decimal) -> Decimal:
-    """Round to 2 decimal places, half-up."""
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _validate_amount(amount: object) -> Decimal:
@@ -143,4 +138,4 @@ def get_balance(session: Session, wallet_id: int) -> Balance:
         available += available_effect * total
         held += held_effect * total
 
-    return Balance(available=_to_cents(available), held=_to_cents(held))
+    return Balance(available=to_cents(available), held=to_cents(held))

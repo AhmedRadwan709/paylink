@@ -12,6 +12,7 @@ from app.accounts.models import (
     Wallet,
 )
 from app.accounts.service import (
+    ENTRY_EFFECTS,
     Balance,
     InvalidAmount,
     MobileNumberAlreadyRegistered,
@@ -191,3 +192,8 @@ def test_balance_of_a_wallet_that_does_not_exist_raises_wallet_not_found(
 ):
     with pytest.raises(WalletNotFound):
         get_balance(db_session, MISSING_WALLET_ID)
+
+
+def test_every_entry_type_has_a_balance_effect():
+    """A new EntryType without an ENTRY_EFFECTS line must fail here, not in production."""
+    assert set(ENTRY_EFFECTS) == set(EntryType)
