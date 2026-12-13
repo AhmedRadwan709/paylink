@@ -485,18 +485,4 @@ class PaymentService:
             return self._apply_biller_outcome(record, outcome)
 
     def _apply_biller_outcome(
-        self, record: PaymentRecord, outcome: BillerOutcome
-    ) -> PaymentRecord:
-        if outcome == BillerOutcome.CONFIRMED:
-            self.wallets.charge(record.wallet_id, record.amount, record.payment_id)
-            record.transition(PaymentState.COMPLETED)
-        elif outcome == BillerOutcome.REFUSED:
-            record.transition(PaymentState.FAILED)
-            self.wallets.release(record.wallet_id, record.amount, record.payment_id)
-            record.transition(PaymentState.REFUNDED)
-        elif outcome == BillerOutcome.TIMEOUT:
-            record.transition(PaymentState.UNKNOWN)
-        else:
-            record.transition(PaymentState.SENT_TO_BILLER)
-        self.payments.save(record)
-        return record
+        self,
