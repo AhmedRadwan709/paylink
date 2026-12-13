@@ -10,6 +10,27 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: paylink_test_user
+          POSTGRES_PASSWORD: paylink_test_password
+          POSTGRES_DB: paylink_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paylink_test_user -d paylink_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Test-only credentials for the CI database (not secrets).
+    # DATABASE_URL is needed once app code imports app.db.session.
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg2://paylink_test_user:paylink_test_password@localhost:5432/paylink_test
+      DATABASE_URL: postgresql+psycopg2://paylink_test_user:paylink_test_password@localhost:5432/paylink_test
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -31,7 +52,7 @@ jobs:
         run: python -c "from app.main import app; print('App loaded successfully')"
 
       - name: Run tests
-        run: PYTHONPATH=. pytest
+        run: PYTHONPATH=. pytest -rs
 
       - name: Build Docker image
         run: docker build -t paylink .
