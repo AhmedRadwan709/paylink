@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Protocol
@@ -58,7 +58,6 @@ class WalletRepository(Protocol):
 
 
 class IdempotencyRepository(Protocol):
-    """Backed by a unique constraint / row in the database."""
     def get_payment_id(self, idempotency_key: str) -> str | None: ...
     def claim_key(self, idempotency_key: str, payment_id: str) -> bool: ...
 
@@ -84,11 +83,11 @@ class PaymentRecord:
     state: PaymentState = PaymentState.INITIATED
     failure_code: str | None = None
     failure_reason: str | None = None
-    updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def transition(self, new_state: PaymentState) -> None:
         self.state = new_state
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
 
 class PaymentService:
@@ -160,7 +159,6 @@ class PaymentService:
             self.payments.save(record)
             return record
 
-        # Wallet implementations must enforce idempotency per payment_reference.
         self.wallets.hold(wallet_id, amount, payment_reference)
         record.transition(PaymentState.FUNDS_HELD)
         self.payments.save(record)
@@ -172,62 +170,4 @@ class PaymentService:
         return self._apply_biller_outcome(record, pay_result)
 
     def handle_biller_callback(self, service_code: str, payload: dict[str, object]) -> PaymentRecord:
-        adapter = self.adapters[service_code]
-        biller_reference, outcome = adapter.handle_callback(payload)
-        record = self.payments.get_by_biller_reference(biller_reference)
-        if record is None:
-            raise KeyError(f"Unknown biller_reference: {biller_reference}")
-
-        result = PayResult(outcome=outcome)
-        return self._apply_biller_outcome(record, result)
-
-    def resolve_unknown_payment(self, payment_id: str) -> PaymentRecord:
-        record = self.payments.get(payment_id)
-        if record is None:
-            raise KeyError(f"Unknown payment_id: {payment_id}")
-
-        adapter = self.adapters[record.service_code]
-        status = adapter.query_status(record.biller_reference)
-
-        if status == BillerQueryStatus.CONFIRMED:
-            return self._apply_biller_outcome(record, PayResult(outcome=BillerOutcome.CONFIRMED))
-        if status == BillerQueryStatus.REFUSED:
-            return self._apply_biller_outcome(
-                record,
-                PayResult(outcome=BillerOutcome.REFUSED, code="BILLER_REFUSED", reason="Refused on status query"),
-            )
-
-        self.payments.save(record)
-        return record
-
-    def _apply_biller_outcome(self, record: PaymentRecord, result: PayResult) -> PaymentRecord:
-        if result.outcome == BillerOutcome.CONFIRMED:
-            self.wallets.charge(record.wallet_id, record.amount, record.payment_reference)
-            record.transition(PaymentState.COMPLETED)
-            self.payments.save(record)
-            return record
-
-        if result.outcome == BillerOutcome.REFUSED:
-            record.failure_code = result.code
-            record.failure_reason = result.reason
-            record.transition(PaymentState.FAILED)
-            self.payments.save(record)
-
-            self.wallets.release(record.wallet_id, record.amount, record.payment_reference)
-            record.transition(PaymentState.REFUNDED)
-            self.payments.save(record)
-            return record
-
-        if result.outcome == BillerOutcome.TIMEOUT:
-            # Keep FundsHeld intact; do not charge or refund while state is Unknown.
-            record.transition(PaymentState.UNKNOWN)
-            self.payments.save(record)
-            return record
-
-        if result.outcome == BillerOutcome.ACCEPTED_PENDING:
-            # Remain in SentToBiller until callback arrives.
-            record.transition(PaymentState.SENT_TO_BILLER)
-            self.payments.save(record)
-            return record
-
-        raise ValueError(f"Unsupported biller outcome: {result.outcome}")
+        adapter = self
