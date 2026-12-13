@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class PaymentState(str, Enum):
@@ -93,20 +93,102 @@ class PaymentRecord:
         self.updated_at = datetime.now(UTC)
 
 
+class _InMemoryPaymentRepo:
+    def __init__(self) -> None:
+        self._by_id: dict[str, PaymentRecord] = {}
+        self._by_biller_ref: dict[str, PaymentRecord] = {}
+
+    def save(self, record: PaymentRecord) -> None:
+        self._by_id[record.payment_id] = record
+        if record.biller_reference:
+            self._by_biller_ref[record.biller_reference] = record
+
+    def get(self, payment_id: str) -> PaymentRecord | None:
+        return self._by_id.get(payment_id)
+
+    def get_by_biller_reference(self, biller_reference: str) -> PaymentRecord | None:
+        return self._by_biller_ref.get(biller_reference)
+
+
+class _InMemoryIdempotencyRepo:
+    def __init__(self) -> None:
+        self._keys: dict[str, str] = {}
+
+    def get_payment_id(self, idempotency_key: str) -> str | None:
+        return self._keys.get(idempotency_key)
+
+    def claim_key(self, idempotency_key: str, payment_id: str) -> bool:
+        if idempotency_key in self._keys:
+            return False
+        self._keys[idempotency_key] = payment_id
+        return True
+
+
+class _LegacyWalletAdapter:
+    def __init__(self, legacy_wallet: Any) -> None:
+        self._wallet = legacy_wallet
+
+    def get_balance(self, wallet_id: str) -> Decimal:
+        if hasattr(self._wallet, "get_balance"):
+            return Decimal(str(self._wallet.get_balance(wallet_id)))
+        return Decimal(str(getattr(self._wallet, "balance", 0)))
+
+    def hold(self, wallet_id: str, amount: Decimal, payment_reference: str) -> None:
+        if hasattr(self._wallet, "hold"):
+            self._wallet.hold(wallet_id, amount, payment_reference)
+
+    def release(self, wallet_id: str, amount: Decimal, payment_reference: str) -> None:
+        if hasattr(self._wallet, "release"):
+            self._wallet.release(wallet_id, amount, payment_reference)
+
+    def charge(self, wallet_id: str, amount: Decimal, payment_reference: str) -> None:
+        if hasattr(self._wallet, "charge"):
+            self._wallet.charge(wallet_id, amount, payment_reference)
+
+
+class _LegacyFraudAdapter:
+    def __init__(self, fraud_chain: Any) -> None:
+        self._chain = fraud_chain
+
+    def is_allowed(self, wallet_id: str, amount: Decimal, service_code: str) -> bool:
+        if hasattr(self._chain, "is_allowed"):
+            return bool(self._chain.is_allowed(wallet_id, amount, service_code))
+        if hasattr(self._chain, "check"):
+            result = self._chain.check(wallet_id, amount, service_code)
+            return bool(result) if isinstance(result, bool) else result is not False
+        return True
+
+
 class PaymentService:
     def __init__(
         self,
-        payments: PaymentRepository,
-        wallets: WalletRepository,
-        idempotency: IdempotencyRepository,
-        fraud: FraudChecker,
-        adapters: dict[str, BillerAdapter],
+        payments: PaymentRepository | None = None,
+        wallets: WalletRepository | None = None,
+        idempotency: IdempotencyRepository | None = None,
+        fraud: FraudChecker | None = None,
+        adapters: dict[str, BillerAdapter] | None = None,
+        *,
+        wallet: Any = None,
+        fraud_chain: Any = None,
     ) -> None:
-        self.payments = payments
-        self.wallets = wallets
-        self.idempotency = idempotency
-        self.fraud = fraud
-        self.adapters = adapters
+        self.payments: PaymentRepository = payments or _InMemoryPaymentRepo()
+        if wallets is not None:
+            self.wallets: WalletRepository = wallets
+        elif wallet is not None:
+            self.wallets = _LegacyWalletAdapter(wallet)
+        else:
+            raise TypeError("PaymentService.__init__() requires 'wallets' or 'wallet'")
+
+        self.idempotency: IdempotencyRepository = idempotency or _InMemoryIdempotencyRepo()
+
+        if fraud is not None:
+            self.fraud: FraudChecker = fraud
+        elif fraud_chain is not None:
+            self.fraud = _LegacyFraudAdapter(fraud_chain)
+        else:
+            raise TypeError("PaymentService.__init__() requires 'fraud' or 'fraud_chain'")
+
+        self.adapters: dict[str, BillerAdapter] = adapters if adapters is not None else {}
 
     def process_payment(
         self,
