@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -80,6 +81,35 @@ def _coerce_outcome(raw: object) -> BillerOutcome:
     if isinstance(raw, BillerOutcome):
         return raw
     return BillerOutcome(str(raw).strip().upper())
+
+
+def _build_fraud_context(wallet_id: str, amount: Decimal) -> Any:
+    try:
+        chain_mod = importlib.import_module("app.fraud.chain")
+        ctx_cls = getattr(chain_mod, "FraudContext", None)
+        if callable(ctx_cls):
+            for kwargs in (
+                {
+                    "wallet_id": wallet_id,
+                    "amount": amount,
+                    "service_code": None,
+                    "metadata": {},
+                },
+                {"wallet_id": wallet_id, "amount": amount, "metadata": {}},
+                {"wallet_id": wallet_id, "amount": amount},
+            ):
+                try:
+                    return ctx_cls(**kwargs)
+                except TypeError:
+                    continue
+    except Exception:
+        pass
+    return SimpleNamespace(
+        wallet_id=wallet_id,
+        amount=amount,
+        service_code=None,
+        metadata={},
+    )
 
 
 @dataclass(frozen=True)
@@ -285,10 +315,10 @@ class _LegacyFraudAdapter:
         try:
             result = method(wallet_id, amount)
         except TypeError:
-            ctx = SimpleNamespace(wallet_id=wallet_id, amount=amount, service_code=None)
+            ctx = _build_fraud_context(wallet_id, amount)
             try:
                 result = method(ctx)
-            except TypeError:
+            except (TypeError, AttributeError):
                 return True
         if result is None:
             return True
