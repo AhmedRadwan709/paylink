@@ -1,7 +1,9 @@
 import datetime
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
+
+from app.money import to_cents
 
 # Electricity and water: one fixed fee
 ELECTRICITY_WATER_FEE = Decimal("2.50")
@@ -20,9 +22,6 @@ PROMOTION_FEE = Decimal("0.00")
 
 # Agent commission: share of the (already rounded) service fee
 COMMISSION_RATE = Decimal("0.40")
-
-# Money precision: 2 decimal places
-CENT = Decimal("0.01")
 
 
 @dataclass(frozen=True)
@@ -88,11 +87,6 @@ FEE_STRATEGIES: dict[str, FeeStrategy] = {
 }
 
 
-def _to_cents(value: Decimal) -> Decimal:
-    """Round to 2 decimal places, half-up. The only place rounding happens."""
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
-
-
 def _promotion_applies(
     promotion: Promotion | None,
     biller: str | None,
@@ -120,9 +114,9 @@ def calculate_fee(
         fee = PROMOTION_FEE
     else:
         fee = strategy.calculate(amount)
-    return _to_cents(fee)
+    return to_cents(fee)
 
 
 def calculate_commission(fee: Decimal) -> Decimal:
     """Return the agent commission for a fee, rounded to 2 decimals."""
-    return _to_cents(fee * COMMISSION_RATE)
+    return to_cents(fee * COMMISSION_RATE)
