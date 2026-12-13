@@ -96,10 +96,12 @@ def _coerce_outcome(raw: object) -> BillerOutcome:
     return BillerOutcome(str(raw).strip().upper())
 
 
-def _build_fraud_context(wallet_id: str, amount: Decimal) -> Any:
+def _build_fraud_context(payment_id: str, wallet_id: str, amount: Decimal) -> Any:
+    amt_float = float(amount)
     fallback = SimpleNamespace(
+        payment_id=payment_id,
         wallet_id=wallet_id,
-        amount=amount,
+        amount=amt_float,
         service_code=None,
         metadata={},
     )
@@ -109,13 +111,22 @@ def _build_fraud_context(wallet_id: str, amount: Decimal) -> Any:
         if callable(ctx_cls):
             for kwargs in (
                 {
+                    "payment_id": payment_id,
                     "wallet_id": wallet_id,
-                    "amount": amount,
-                    "service_code": None,
+                    "amount": amt_float,
                     "metadata": {},
                 },
-                {"wallet_id": wallet_id, "amount": amount, "metadata": {}},
-                {"wallet_id": wallet_id, "amount": amount},
+                {
+                    "payment_id": payment_id,
+                    "wallet_id": wallet_id,
+                    "amount": amt_float,
+                },
+                {
+                    "wallet_id": wallet_id,
+                    "amount": amt_float,
+                    "metadata": {},
+                },
+                {"wallet_id": wallet_id, "amount": amt_float},
             ):
                 try:
                     return ctx_cls(**kwargs)
@@ -221,7 +232,9 @@ class PaymentRepository(Protocol):
 
 
 class FraudChecker(Protocol):
-    def check(self, wallet_id: str, amount: Decimal) -> bool: ...
+    def check(
+        self, wallet_id: str, amount: Decimal, payment_id: str | None = None
+    ) -> bool: ...
 
 
 class _InMemoryWallets:
@@ -391,9 +404,11 @@ class _LegacyWalletAdapter:
         calls: list[tuple[Any, ...]] = []
         if idempotency_key is not None:
             calls.append((wallet_id, ref, idempotency_key))
+            calls.append((wallet_id, ref, amt, idempotency_key))
             calls.append((wallet_id, amt, idempotency_key))
             calls.append((wallet_id, amt, payment_id, idempotency_key))
         calls.append((wallet_id, ref))
+        calls.append((wallet_id, ref, amt))
         calls.append((wallet_id, amt, payment_id))
         calls.append((wallet_id, amt))
         _try_calls(calls, method)
@@ -414,44 +429,72 @@ class _LegacyWalletAdapter:
         calls: list[tuple[Any, ...]] = []
         if idempotency_key is not None:
             calls.append((wallet_id, ref, amt, idempotency_key))
+            calls.append((wallet_id, ref, idempotency_key))
             calls.append((wallet_id, amt, idempotency_key))
             calls.append((wallet_id, amt, payment_id, idempotency_key))
         calls.append((wallet_id, ref, amt))
+        calls.append((wallet_id, ref))
         calls.append((wallet_id, amt, payment_id))
         calls.append((wallet_id, amt))
         _try_calls(calls, method)
+
+
+def _interpret_fraud_result(result: Any) -> bool:
+    # FraudHandler.check(ctx) returns None when allowed and a reason string when rejected.
+    if result is None:
+        return True
+    if isinstance(result, bool):
+        return result
+    if isinstance(result, str):
+        return result.strip() == ""
+    for attribute in ("approved", "allowed", "passed"):
+        if hasattr(result, attribute):
+            return bool(getattr(result, attribute))
+    if isinstance(result, Mapping):
+        if "allowed" in result:
+            return bool(result["allowed"])
+        if "approved" in result:
+            return bool(result["approved"])
+        if "reason" in result:
+            return result["reason"] is None
+    return bool(result)
 
 
 class _LegacyFraudAdapter:
     def __init__(self, fraud_chain: Any) -> None:
         self._chain = fraud_chain
 
-    def check(self, wallet_id: str, amount: Decimal) -> bool:
+    def check(
+        self, wallet_id: str, amount: Decimal, payment_id: str | None = None
+    ) -> bool:
         method = _find_method(
             self._chain, ("check", "evaluate", "validate", "is_allowed", "run")
         )
         if method is None:
             return True
+        ctx = _build_fraud_context(payment_id or "", wallet_id, amount)
         try:
-            result = method(wallet_id, amount)
+            result = method(ctx)
+            return _interpret_fraud_result(result)
         except TypeError:
-            ctx = _build_fraud_context(wallet_id, amount)
-            try:
-                result = method(ctx)
-            except (TypeError, AttributeError):
-                return True
-        if result is None:
-            return True
-        for attribute in ("approved", "allowed", "passed"):
-            if hasattr(result, attribute):
-                return bool(getattr(result, attribute))
-        return not (isinstance(result, dict) and result.get("allowed") is False) and bool(
-            result
+            pass
+        ok, result = _try_calls(
+            [
+                (wallet_id, float(amount), payment_id),
+                (wallet_id, float(amount)),
+                (wallet_id, amount),
+            ],
+            method,
         )
+        if not ok:
+            return True
+        return _interpret_fraud_result(result)
 
 
 class _AllowAllFraud:
-    def check(self, wallet_id: str, amount: Decimal) -> bool:
+    def check(
+        self, wallet_id: str, amount: Decimal, payment_id: str | None = None
+    ) -> bool:
         return True
 
 
@@ -536,7 +579,7 @@ class PaymentService:
             )
             self.payments.save(record)
 
-            if not self.fraud.check(wallet_id, value):
+            if not self.fraud.check(wallet_id, value, payment_id):
                 record.transition(PaymentState.REJECTED)
                 self.payments.save(record)
                 return record
