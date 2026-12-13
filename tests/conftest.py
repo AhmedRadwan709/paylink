@@ -6,9 +6,11 @@ from unittest.mock import patch
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, delete, text
 from sqlalchemy.engine import Engine, make_url
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.accounts.models import Agent, Customer, Hold, LedgerEntry, Wallet
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -77,3 +79,31 @@ def db_session(db_engine: Engine) -> Iterator[Session]:
         session.close()
         outer_transaction.rollback()
         connection.close()
+
+
+def _delete_test_data(engine: Engine) -> None:
+    """Delete every row tests create, but keep the seeded system wallet."""
+    with engine.begin() as connection:
+        # A stuck worker thread must make this fail, not hang.
+        connection.execute(text("SET LOCAL lock_timeout = '5s'"))
+        connection.execute(delete(LedgerEntry))
+        connection.execute(delete(Hold))
+        connection.execute(
+            delete(Wallet).where(
+                Wallet.customer_id.is_not(None) | Wallet.agent_id.is_not(None)
+            )
+        )
+        connection.execute(delete(Customer))
+        connection.execute(delete(Agent))
+
+
+@pytest.fixture
+def committed_session_factory(db_engine: Engine) -> Iterator[sessionmaker[Session]]:
+    """Sessions that really commit, for tests with several threads.
+
+    Rows are cleaned up before the test (leftovers of an interrupted run) and
+    after it. Each thread must create its own Session from this factory.
+    """
+    _delete_test_data(db_engine)
+    yield sessionmaker(bind=db_engine)
+    _delete_test_data(db_engine)
