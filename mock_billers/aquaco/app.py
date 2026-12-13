@@ -2,7 +2,7 @@ import asyncio
 import os
 import random
 import xml.etree.ElementTree as ET
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from fastapi import APIRouter, FastAPI, Request, Response
@@ -34,6 +34,21 @@ def xml_response(tag: str, fields: list[tuple[str, str]], status: int = 200) -> 
 def fault(code: str, text: str, status: int = 200) -> Response:
     return xml_response("Fault", [("FaultCode", code), ("FaultText", text)], status)
 
+def bad_request() -> Response:
+    return fault("A400", "bad request")
+
+
+def parse(body: bytes, *names: str) -> list[str] | None:
+    """Returns the text of each required field, or None if the XML is
+    invalid or any field is missing or blank."""
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError:
+        return None
+    values = [root.findtext(name) for name in names]
+    if any(v is None or not v.strip() for v in values):
+        return None
+    return [v.strip() for v in values]
 
 async def gate(operation: str) -> Response | None:
     """Applies the current mode. Returns a response if the call must stop here."""
@@ -61,8 +76,10 @@ v1 = APIRouter(prefix="/v1")
 async def get_bill(request: Request):
     if (stop := await gate("GetBill")) is not None:
         return stop
-    root = ET.fromstring(await request.body())
-    account = root.findtext("AccountNo")
+    values = parse(await request.body(), "AccountNo")
+    if values is None:
+        return bad_request()
+    (account,) = values
     if account not in ACCOUNTS:
         return fault("A404", "account not found")
     return xml_response(
@@ -79,10 +96,16 @@ async def get_bill(request: Request):
 async def pay_bill(request: Request):
     if (stop := await gate("PayBill")) is not None:
         return stop
-    root = ET.fromstring(await request.body())
-    txn = root.findtext("TxnRef")
-    account = root.findtext("AccountNo")
-    amount = Decimal(root.findtext("Amount"))
+    values = parse(await request.body(), "TxnRef", "AccountNo", "Amount")
+    if values is None:
+        return bad_request()
+    txn, account, raw_amount = values
+    try:
+        amount = Decimal(raw_amount)
+    except InvalidOperation:
+        return bad_request()
+    if not amount.is_finite():  # rejects NaN and Infinity
+        return bad_request()
 
     if txn in payments:  # duplicate: first stored result (always OK)
         return xml_response("PayBillResponse", [("TxnRef", txn), ("Result", "OK")])
@@ -106,8 +129,10 @@ async def pay_bill(request: Request):
 async def query_txn(request: Request):
     if (stop := await gate("QueryTxn")) is not None:
         return stop
-    root = ET.fromstring(await request.body())
-    txn = root.findtext("TxnRef")
+    values = parse(await request.body(), "TxnRef")
+    if values is None:
+        return bad_request()
+    (txn,) = values
     result = "OK" if txn in payments else "NOTFOUND"
     return xml_response("QueryTxnResponse", [("TxnRef", txn), ("Result", result)])
 
