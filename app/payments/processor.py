@@ -18,6 +18,9 @@ class PaymentState(str, Enum):
     REFUNDED = "Refunded"
 
 
+PaymentStateName = PaymentState
+
+
 class BillerOutcome(str, Enum):
     CONFIRMED = "CONFIRMED"
     REFUSED = "REFUSED"
