@@ -741,7 +741,7 @@ Other rules:
 
 ---
 
-### P32: Test database fixtures and Postgres in CI
+### P33: Test database fixtures and Postgres in CI
 
 **Context:** Same chat as the Alembic work. Before the structured prompt I gave extra context: how env.py reads the URL, the models and their database constraints, that tests live in tests/tests/ with no conftest.py yet and the 47 existing tests need no database, that our ruff config enables UP and I rules, the local docker-compose database, and the full current ci.yml.
 
@@ -765,7 +765,7 @@ Other rules:
 
 ---
 
-### P33: Wallet slice 1 tests (TDD, red step)
+### P34: Wallet slice 1 tests (TDD, red step)
 
 **Context:** Same chat as the test database. Before the structured prompt I gave extra context: the models and enums, the db_session fixture, our ledger design (positive amounts, entry type decides the effect on available and held, balances calculated from the ledger), and that ruff also enables UP and I rules.
 
@@ -787,7 +787,7 @@ Other rules:
 
 ---
 
-### P34: Wallet slice 1 implementation (TDD, green step)
+### P35: Wallet slice 1 implementation (TDD, green step)
 
 **Context:** Same chat as P33. I told it the tests were in the repo and failing, that I had added two tests (float amount rejected; get_balance for an unknown wallet raises WalletNotFound), and that app/accounts/service.py contained only a docstring.
 
