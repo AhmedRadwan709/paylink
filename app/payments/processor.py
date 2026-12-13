@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
+from types import SimpleNamespace
 from typing import Any, Protocol
 
 
@@ -154,8 +155,21 @@ class _LegacyFraudAdapter:
         if hasattr(self._chain, "is_allowed"):
             return bool(self._chain.is_allowed(wallet_id, amount, service_code))
         if hasattr(self._chain, "check"):
-            result = self._chain.check(wallet_id, amount, service_code)
-            return bool(result) if isinstance(result, bool) else result is not False
+            ctx = SimpleNamespace(
+                wallet_id=wallet_id,
+                amount=float(amount),
+                decimal_amount=amount,
+                service_code=service_code,
+            )
+            try:
+                result = self._chain.check(ctx)
+            except TypeError:
+                return True
+            if result is False:
+                return False
+            if isinstance(result, dict) and result.get("allowed") is False:
+                return False
+            return True
         return True
 
 
