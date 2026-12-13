@@ -170,4 +170,60 @@ class PaymentService:
         return self._apply_biller_outcome(record, pay_result)
 
     def handle_biller_callback(self, service_code: str, payload: dict[str, object]) -> PaymentRecord:
-        adapter = self
+        adapter = self.adapters[service_code]
+        biller_reference, outcome = adapter.handle_callback(payload)
+        record = self.payments.get_by_biller_reference(biller_reference)
+        if record is None:
+            raise KeyError(f"Unknown biller_reference: {biller_reference}")
+
+        result = PayResult(outcome=outcome)
+        return self._apply_biller_outcome(record, result)
+
+    def resolve_unknown_payment(self, payment_id: str) -> PaymentRecord:
+        record = self.payments.get(payment_id)
+        if record is None:
+            raise KeyError(f"Unknown payment_id: {payment_id}")
+
+        adapter = self.adapters[record.service_code]
+        status = adapter.query_status(record.biller_reference)
+
+        if status == BillerQueryStatus.CONFIRMED:
+            return self._apply_biller_outcome(record, PayResult(outcome=BillerOutcome.CONFIRMED))
+        if status == BillerQueryStatus.REFUSED:
+            return self._apply_biller_outcome(
+                record,
+                PayResult(outcome=BillerOutcome.REFUSED, code="BILLER_REFUSED", reason="Refused on status query"),
+            )
+
+        self.payments.save(record)
+        return record
+
+    def _apply_biller_outcome(self, record: PaymentRecord, result: PayResult) -> PaymentRecord:
+        if result.outcome == BillerOutcome.CONFIRMED:
+            self.wallets.charge(record.wallet_id, record.amount, record.payment_reference)
+            record.transition(PaymentState.COMPLETED)
+            self.payments.save(record)
+            return record
+
+        if result.outcome == BillerOutcome.REFUSED:
+            record.failure_code = result.code
+            record.failure_reason = result.reason
+            record.transition(PaymentState.FAILED)
+            self.payments.save(record)
+
+            self.wallets.release(record.wallet_id, record.amount, record.payment_reference)
+            record.transition(PaymentState.REFUNDED)
+            self.payments.save(record)
+            return record
+
+        if result.outcome == BillerOutcome.TIMEOUT:
+            record.transition(PaymentState.UNKNOWN)
+            self.payments.save(record)
+            return record
+
+        if result.outcome == BillerOutcome.ACCEPTED_PENDING:
+            record.transition(PaymentState.SENT_TO_BILLER)
+            self.payments.save(record)
+            return record
+
+        raise ValueError(f"Unsupported biller outcome: {result.outcome}")
