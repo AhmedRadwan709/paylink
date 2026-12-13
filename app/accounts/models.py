@@ -119,7 +119,7 @@ class LedgerEntry(Base):
     """Append-only money movement. Balances are calculated from these rows."""
 
     __tablename__ = "ledger_entries"
-
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     wallet_id: Mapped[int] = mapped_column(ForeignKey("wallets.id"), index=True)
     hold_id: Mapped[int | None] = mapped_column(ForeignKey("holds.id"))
