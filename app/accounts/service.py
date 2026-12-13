@@ -1,5 +1,5 @@
 """Wallet service: customer registration, top-ups, balances and holds."""
-# app/accounts/service.py
+
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -110,20 +110,53 @@ def _require_wallet(session: Session, wallet_id: int) -> None:
         raise WalletNotFound(f"Wallet {wallet_id} does not exist.")
 
 
+def _lock_wallet(session: Session, wallet_id: int) -> None:
+    """Lock the wallet row (FOR NO KEY UPDATE) until the transaction ends.
+
+    A second transaction that locks the same wallet waits here, and then sees
+    everything the first one committed.
+    """
+    locked = session.scalars(
+        select(Wallet)
+        .where(Wallet.id == wallet_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if locked is None:
+        raise WalletNotFound(f"Wallet {wallet_id} does not exist.")
+
+
+def _require_agent_wallet(session: Session, wallet_id: int) -> None:
+    wallet = session.get(Wallet, wallet_id)
+    if wallet is None or wallet.agent_id is None:
+        raise WalletNotFound(
+            f"Wallet {wallet_id} does not exist or does not belong to an agent."
+        )
+
+
 def _violated_constraint(error: IntegrityError) -> str | None:
     """Name of the constraint behind a PostgreSQL error (psycopg2), if known."""
     diagnostics = getattr(error.orig, "diag", None)
     return getattr(diagnostics, "constraint_name", None)
 
 
-def _find_hold(session: Session, payment_reference: str) -> Hold | None:
-    return session.scalars(
-        select(Hold).where(Hold.payment_reference == payment_reference)
-    ).one_or_none()
+def _find_hold(
+    session: Session, payment_reference: str, *, lock: bool = False
+) -> Hold | None:
+    """Find a hold by payment reference, optionally locking its row."""
+    statement = select(Hold).where(Hold.payment_reference == payment_reference)
+    if lock:
+        # populate_existing: reload the row even if this session already has it,
+        # so the status is the one committed by whoever held the lock before us.
+        statement = statement.with_for_update(key_share=True).execution_options(
+            populate_existing=True
+        )
+    return session.scalars(statement).one_or_none()
 
 
 def _require_hold(session: Session, payment_reference: str) -> Hold:
-    found = _find_hold(session, payment_reference)
+    """Find a hold and lock its row (FOR NO KEY UPDATE) until the transaction ends."""
+    found = _find_hold(session, payment_reference, lock=True)
     if found is None:
         raise HoldNotFound(f"No hold with payment reference {payment_reference!r}.")
     return found
@@ -245,7 +278,9 @@ def hold(
 ) -> Hold:
     """Hold the full total of a payment. Only flushes, never commits."""
     valid_amount = _validate_amount(amount)
-    _require_wallet(session, wallet_id)
+    # Lock first: a second hold on this wallet waits here until we commit, then
+    # sees our new balance. This is what keeps available from going negative.
+    _lock_wallet(session, wallet_id)
 
     # Idempotency comes before the funds check: a replay must work even when
     # the balance has changed since the first request.
@@ -265,8 +300,8 @@ def hold(
         status=HoldStatus.HELD,
     )
     try:
-        # The savepoint keeps the session usable if a concurrent request
-        # inserted the same payment reference first.
+        # The savepoint keeps the session usable if a concurrent request on
+        # another wallet inserted the same payment reference first.
         with session.begin_nested():
             session.add(new_hold)
             session.flush()
@@ -289,10 +324,16 @@ def charge(
     agent_wallet_id: int | None = None,
 ) -> Hold:
     """Turn a HELD hold into CHARGED and book the fee. Only flushes."""
+    # Locks the hold row: a parallel charge or release waits here, then sees
+    # the status we committed.
     target = _require_hold(session, payment_reference)
     valid_fee = _validate_fee(fee)
+    if valid_fee > target.amount:
+        raise InvalidAmount(
+            f"Fee {valid_fee} is larger than the hold amount {target.amount}."
+        )
     if agent_wallet_id is not None:
-        _require_wallet(session, agent_wallet_id)
+        _require_agent_wallet(session, agent_wallet_id)
 
     if target.status == HoldStatus.CHARGED:
         return target
@@ -320,7 +361,7 @@ def charge(
 
 def release(session: Session, payment_reference: str) -> Hold:
     """Turn a HELD hold into RELEASED and give the money back. Only flushes."""
-    target = _require_hold(session, payment_reference)
+    target = _require_hold(session, payment_reference)  # locks the hold row
 
     if target.status == HoldStatus.RELEASED:
         return target
