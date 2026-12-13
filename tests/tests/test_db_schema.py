@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.accounts.models import (
     Agent,
     Customer,
+    EntryType,
     Hold,
     LedgerEntry,
     VerificationLevel,
@@ -139,6 +140,24 @@ def test_session_is_still_usable_after_an_integrity_error(db_session: Session):
     count = db_session.scalar(select(func.count()).select_from(Customer))
     assert count == 1
 
+def test_ledger_entry_with_zero_amount_is_rejected(db_session: Session):
+    wallet = _add_wallet_for_new_customer(db_session)
+
+    with pytest.raises(IntegrityError) as exc_info:
+        db_session.add(
+            LedgerEntry(
+                wallet_id=wallet.id,
+                entry_type=EntryType.TOP_UP,
+                amount=Decimal("0.00"),
+                reference="TOPUP-ZERO",
+            )
+        )
+        db_session.flush()
+
+    assert _violation(exc_info) == (
+        CHECK_VIOLATION,
+        "ck_ledger_entries_amount_positive",
+    )
 
 # Keep this test last: it only proves something if earlier tests wrote data.
 @pytest.mark.parametrize("model", [Customer, Agent, Wallet, Hold, LedgerEntry])

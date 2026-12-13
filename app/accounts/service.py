@@ -1,0 +1,1 @@
+"""Wallet service: customer registration, top-ups and balances."""
