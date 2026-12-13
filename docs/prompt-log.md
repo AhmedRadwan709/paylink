@@ -37,6 +37,8 @@
 | 33 | 2026-12-13 | Amr | Testing: test database fixtures + CI Postgres | Claude (Opus) | See P33 below | Wrote tests/conftest.py (TEST_DATABASE_URL, skip if missing, "_test" name guard, Alembic upgrade head once per session, one rolled-back transaction with savepoints per test), tests/tests/test_db_schema.py (12 tests: save and read back, duplicate mobile number, duplicate hold payment_reference, hold of 0, wallet with two owners, session usable after an error, empty tables per test) and a CI workflow with a postgres:16-alpine service; listed 8 risks. | Fixed, after review with a second Claude chat used as a checker: its own risk list said CI would stay green with 0 database tests if the variable were removed, so I made the tests fail instead of skip when CI is set; tightened the holds check to the exact constraint name ck_holds_amount_positive; added DATABASE_URL to the CI job so the import step keeps working once app code imports app.db.session. Verified: 59 passed with the test database, 47 passed and 12 skipped without it, ruff clean. |
 | 34 | 2026-12-13 | Amr | Code: Wallet slice 1 tests (TDD red) | Claude (Opus) | See P34 below | Wrote 11 pytest tests for register_customer, top_up and get_balance (empty wallet, duplicate mobile number, top-ups add up, one TOP_UP entry per top-up, zero/negative and 3-decimal amounts rejected with nothing written, unknown wallet, 2-decimal balances) and a schema test for the ledger amount CHECK; listed 11 assumptions. | Fixed: accepted all 11 tests and added 2 from its own assumptions list: a float amount must be rejected (brief: never floating point) and get_balance for an unknown wallet must raise WalletNotFound. Ruff flagged the import order because app/accounts/service.py did not exist yet, so I created it with only a docstring; CI then failed at "Run tests" (cannot import Balance), not at lint, which is the correct red step. |
 | 35 | 2026-12-13 | Amr | Code: Wallet slice 1 implementation (TDD green) | Claude (Opus) | See P35 below | Wrote app/accounts/service.py (exceptions, frozen Balance, ENTRY_EFFECTS table, amount validation, register_customer with a savepoint, top_up, get_balance from the ledger), the CHECK on LedgerEntry and a hand-written migration 7c1e4a9d2f58; listed 9 risks. | Accepted, after review with a second Claude chat used as a checker: kept its extra MAX_AMOUNT (technical limit of Numeric(12,2), avoids a database overflow) and catching the unique-constraint error instead of checking first (race-safe). Ruff (FURB157) asked for Decimal(0); fixed with --fix. Cleanup step from the review: moved the duplicated rounding into a shared app/money.py used by fees and wallet, and added a guard test that every EntryType has an ENTRY_EFFECTS line (its own risk list mentioned it). Deferred locking (slice 3), blocked-customer checks and unique top-up references. Verified: 74 passed locally, CI red then green then green. |
+| 36 | 2026-12-13 | Youssef | Code: AquaCo mock | Claude (sonnet5.5) | See P-AM1 below | Tests first, then a FastAPI XML mock (GetBill, PayBill, QueryTxn, modes normal/slow/error/down), 5 assumptions and a requirement-to-test table | Fixed (see next row): all 15 tests passed, but malformed XML or a missing field would crash with a plain 500, because the AI listed "no input hardening" as an assumption. Failing tests (752fc5f) were committed before the app (efa88cd). |
+| 37 | 2026-12-13 | Youssef | Code: AquaCo mock | Claude (sonnet5.5) | See P-AM2 below | Input handling: malformed XML, missing fields and non-numeric amounts return an A400 fault, with 8 new test cases | Accepted: checked that down and error still take priority and that Infinity and NaN are rejected. The tests and the fix were applied together, so the failing step for this fix is not in the history. |
 
 ## Full prompts
 
@@ -808,3 +810,55 @@ Other rules:
 - Do not change any test. All code must pass ruff, including UP and I rules.
 
 **Output:** The full app/accounts/service.py, the change to models.py, the full migration file with the command to create it, then a short explanation of each part, then anything risky or unnecessary in your answer.
+
+---
+
+### P-AM1: AquaCo mock server
+
+**Context pasted before the prompt:** none (new chat). The prompt already contains the contract.
+
+**1. Context / Role:** You are a senior Python engineer working on a FastAPI project tested with pytest. The project is PayLink, a bill-payment backend in Egypt. I am building a MOCK server for the biller AquaCo (water bills). AquaCo uses a SOAP-style XML protocol over HTTP, is slow (2 to 4 seconds), uses different field names and error codes from our other billers, and refuses payments above the bill amount. The mock exists so I can test my adapter later, so it must be able to fail on purpose.
+
+**2. Task:** Work in two stages and keep them separate. Stage 1: write the pytest tests for the mock. Stage 2: write the mock server that makes those tests pass. Before the code, list the assumptions you made because the input is incomplete.
+
+**3. Input:**
+Contract. Requests and responses are XML (Content-Type: text/xml). Every route is under /v1.
+- POST /v1/soap/GetBill
+  request: `<GetBillRequest><AccountNo>987654</AccountNo></GetBillRequest>`
+  response: `<GetBillResponse><AccountNo>987654</AccountNo><AmountDue>120.00</AmountDue><Currency>EGP</Currency></GetBillResponse>`
+- POST /v1/soap/PayBill
+  request: `<PayBillRequest><TxnRef>T1</TxnRef><AccountNo>987654</AccountNo><Amount>120.00</Amount></PayBillRequest>`
+  success: `<PayBillResponse><TxnRef>T1</TxnRef><Result>OK</Result></PayBillResponse>`
+  refusal: `<PayBillResponse><TxnRef>T1</TxnRef><Result>FAIL</Result><ErrCode>A201</ErrCode><ErrText>amount exceeds bill</ErrText></PayBillResponse>`
+- POST /v1/soap/QueryTxn
+  request: `<QueryTxnRequest><TxnRef>T1</TxnRef></QueryTxnRequest>`
+  found: `<QueryTxnResponse><TxnRef>T1</TxnRef><Result>OK</Result></QueryTxnResponse>`
+  missing: `<QueryTxnResponse><TxnRef>T1</TxnRef><Result>NOTFOUND</Result></QueryTxnResponse>`
+- Admin helpers (JSON, not XML): POST /admin/mode body {"mode": "normal" | "slow" | "error" | "down"} and POST /admin/reset (clears stored payments, mode back to normal).
+
+Behaviour:
+- The known account is "987654" with AmountDue 120.00. Any other account returns an XML fault: `<Fault><FaultCode>A404</FaultCode><FaultText>account not found</FaultText></Fault>` with HTTP 200 (SOAP-style faults).
+- PayBill with Amount greater than the bill amount (120.00) is refused with ErrCode A201 and ErrText "amount exceeds bill". Amount equal to or lower than the bill is accepted. A refused payment is not stored.
+- Paying the same TxnRef twice returns the first stored result and never creates a second payment.
+- normal mode: answers after a delay between MIN_DELAY and MAX_DELAY seconds, read from environment variables (defaults 2 and 4) so tests can set both to 0.
+- slow mode: waits SLOW_SECONDS (default 12, environment variable, tests set 0.2).
+- error mode: GetBill and PayBill return HTTP 500 with `<Fault><FaultCode>A500</FaultCode><FaultText>internal error</FaultText></Fault>`.
+- down mode: every /v1 route returns HTTP 503.
+
+**4. Constraints:**
+- Money is ALWAYS handled as Decimal in Python and written with 2 decimals in the XML. Never float.
+- Parse XML with the standard library (xml.etree.ElementTree). Do not add new dependencies. Return responses with media type text/xml.
+- Files: mock_billers/aquaco/app.py (the FastAPI app) and tests/tests/mock_billers/test_aquaco_mock.py. Add mock_billers/aquaco/__init__.py. Do not add an __init__.py inside the tests folder.
+- Tests use FastAPI TestClient, set the delay environment variables to 0 so they run fast, and cover: normal GetBill, unknown account fault, PayBill success, PayBill above the bill amount refused with A201, PayBill equal to the bill amount accepted, duplicate TxnRef stores one payment, QueryTxn found and missing, each of slow/error/down, normal-mode delay read from the environment (set to 0.2, check it is at least 0.2), and reset.
+- In-memory state only. No database, no authentication, no extra endpoints or features.
+- Do not add classes, layers or libraries that the list above does not need.
+
+**5. Expected output:** In this order: (1) Assumptions (bullet list, at most 5). (2) The TEST file in one code block. (3) The APP file in one code block. (4) The single command to run the tests. Then a short table: Requirement | Test that covers it.
+
+---
+
+### P-AM2: AquaCo mock, input handling (follow-up)
+
+**Context pasted before the prompt:** none. Sent in the same chat as P-AM1, after the first answer.
+
+Do not rewrite everything. Change only input handling. If the request body is not valid XML, or a required field is missing, or Amount is not a valid decimal, return HTTP 200 with `<Fault><FaultCode>A400</FaultCode><FaultText>bad request</FaultText></Fault>` and store nothing. Add tests for: malformed XML, a missing AccountNo on GetBill, a missing Amount on PayBill, and a non-numeric Amount. Output only the changed parts of the test file and the app file.
