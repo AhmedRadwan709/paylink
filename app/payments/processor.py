@@ -190,6 +190,73 @@ class PaymentService:
 
         self.adapters: dict[str, BillerAdapter] = adapters if adapters is not None else {}
 
+    def submit_payment(
+        self,
+        *,
+        payment_id: str,
+        wallet_id: str,
+        amount: Decimal | float | int | str,
+        idempotency_key: str,
+        payment_reference: str | None = None,
+        biller_reference: str = "",
+        service_code: str = "LEGACY",
+    ) -> PaymentRecord:
+        existing_id = self.idempotency.get_payment_id(idempotency_key)
+        if existing_id is not None:
+            existing_record = self.payments.get(existing_id)
+            if existing_record is not None:
+                return existing_record
+
+        claimed = self.idempotency.claim_key(idempotency_key, payment_id)
+        if not claimed:
+            existing_id = self.idempotency.get_payment_id(idempotency_key)
+            if existing_id is not None:
+                existing_record = self.payments.get(existing_id)
+                if existing_record is not None:
+                    return existing_record
+
+        dec_amount = Decimal(str(amount))
+        ref = payment_reference or payment_id
+        record = PaymentRecord(
+            payment_id=payment_id,
+            payment_reference=ref,
+            biller_reference=biller_reference,
+            wallet_id=wallet_id,
+            service_code=service_code,
+            amount=dec_amount,
+            state=PaymentState.INITIATED,
+        )
+        self.payments.save(record)
+
+        if not self.fraud.is_allowed(wallet_id, dec_amount, service_code):
+            record.failure_code = "FRAUD_REJECTED"
+            record.failure_reason = "Transaction blocked by fraud check"
+            record.transition(PaymentState.REJECTED)
+            self.payments.save(record)
+            return record
+
+        if self.wallets.get_balance(wallet_id) < dec_amount:
+            record.failure_code = "INSUFFICIENT_FUNDS"
+            record.failure_reason = "Wallet balance is less than bill amount"
+            record.transition(PaymentState.REJECTED)
+            self.payments.save(record)
+            return record
+
+        self.wallets.hold(wallet_id, dec_amount, ref)
+        record.transition(PaymentState.FUNDS_HELD)
+        self.payments.save(record)
+
+        if service_code in self.adapters:
+            record.transition(PaymentState.SENT_TO_BILLER)
+            self.payments.save(record)
+            pay_result = self.adapters[service_code].pay(biller_reference, dec_amount)
+            return self._apply_biller_outcome(record, pay_result)
+
+        self.wallets.charge(wallet_id, dec_amount, ref)
+        record.transition(PaymentState.COMPLETED)
+        self.payments.save(record)
+        return record
+
     def process_payment(
         self,
         *,
