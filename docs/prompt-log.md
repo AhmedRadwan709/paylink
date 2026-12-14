@@ -40,6 +40,8 @@
 | 36 | 2026-12-13 | Youssef | Code: AquaCo mock | Claude (sonnet5.5) | See P-AM1 below | Tests first, then a FastAPI XML mock (GetBill, PayBill, QueryTxn, modes normal/slow/error/down), 5 assumptions and a requirement-to-test table | Fixed (see next row): all 15 tests passed, but malformed XML or a missing field would crash with a plain 500, because the AI listed "no input hardening" as an assumption. Failing tests (752fc5f) were committed before the app (efa88cd). |
 | 37 | 2026-12-13 | Youssef | Code: AquaCo mock | Claude (sonnet5.5) | See P-AM2 below | Input handling: malformed XML, missing fields and non-numeric amounts return an A400 fault, with 8 new test cases | Accepted: checked that down and error still take priority and that Infinity and NaN are rejected. The tests and the fix were applied together, so the failing step for this fix is not in the history. |
 | 38 | 2026-12-13 | Youssef | Code: TopUpNet mock | Claude (sonnet5.5) | See P-TM1 below | Tests first, then a FastAPI JSON mock for TopUpNet: 202 accepted reply, admin flush that sends the callbacks, duplicate-callback switch, outcome switch, error and down modes, Decimal money, send_callback replaced by a fake in tests, 5 assumptions and a requirement-to-test table | Accepted: the tests failed first (module not found), then all passed once app.py was added. Checked that every callback goes through send_callback, tests make no network calls, amounts are Decimal and JSON numbers are rejected, and duplicate mode really sends two identical callbacks (hard case 6). No changes needed. |
+| 39 | 2026-12-14 | Amr | Code: Wallet slice 2 tests (TDD red) | Claude (Opus) | See P39 below | Wrote 27 pytest tests for hold, charge, release and get_system_wallet (Sara's 1000.00 / 352.50 example, insufficient funds, exact balance, same reference replay, reference conflict on another amount or wallet, invalid amounts, charge with and without agent, zero fee during a promotion, idempotent charge and release, wrong-state errors, unknown references) and the change to test_db_schema.py for the seeded system wallet; listed 10 assumptions. | Fixed: accepted all its tests and added 3 from its own assumptions list: replaying a hold of the whole balance must return the same hold (forces the idempotency check before the funds check, hard case #1), a negative fee raises InvalidAmount, and an unknown agent wallet raises WalletNotFound with nothing written (all-or-nothing). CI failed at "Run tests" (cannot import HoldNotFound): correct red step. |
+| 40 | 2026-12-14 | Amr | Code: Wallet slice 2 implementation (TDD green) | Claude (Opus) | See P40 below | Wrote hold (validate, wallet, existing reference, funds, then write in a savepoint so a same-reference race is decided by the unique constraint), charge (fee 0 allowed, commission via calculate_commission, FEE_INCOME = fee - commission, zero amounts skipped), release, get_system_wallet, a shared _validate_money(allow_zero) and a hand-written data migration 9e4b7d1a3c60 that inserts the system wallet only if missing; listed 9 risks. | Accepted, after review with a second Claude chat used as a checker, with one docstring shortened for line length. Deferred to slice 3, each with a failing test first: locking for two different payments on one wallet (hard case #4), checking that the commission wallet belongs to an agent (brief: "credited to the agent's wallet"), and rejecting a fee larger than the held total. Verified: 165 passed locally (including teammates' mock biller tests), alembic upgrade head applied the data migration. |
 
 ## Full prompts
 
@@ -901,3 +903,35 @@ Behaviour:
 - No extra endpoints or features.
 
 **5. Expected output:** In this order: (1) Assumptions (bullet list, at most 5). (2) The TEST file in one code block. (3) The APP file in one code block. (4) The single command to run the tests. Then a short table: Requirement | Test that covers it.
+
+---
+
+### P39: Wallet slice 2 tests (TDD, red step)
+
+**Context:** Same chat as P34. Before the structured prompt I gave the context since the last slice (existing service functions, app/money.py, calculate_commission, the ledger CHECK amount > 0, the system wallet to be created by a data migration, ruff UP/I/FURB rules) and our team decisions for hold, idempotency by payment_reference, charge with fee income and commission (zero amounts write nothing), release, idempotent charge/release, InvalidHoldState and HoldNotFound, get_system_wallet, and no locking in this slice.
+
+**Role:** You are a Python developer who practises test-driven development.
+
+**Context:** The project context and team decisions are above. The new functions and exceptions do not exist yet; we write the tests first.
+
+**Task:** Write pytest tests only, in a new file tests/tests/test_wallet_holds.py. Do not write the implementation.
+
+**Constraints:** Import the new functions and exceptions from app.accounts.service; use Sara's example (top up 1000.00, hold 352.50 = bill 350.00 + fee 2.50, reference "PAY-1"); cover hold, insufficient funds, exact balance, same reference twice, reference conflict, invalid amount and unknown wallet, charge without and with an agent (fee 2.50: commission 1.00, fee income 1.50), charge with fee 0.00, charging and releasing twice, wrong-state errors, unknown references, and get_system_wallet; create agent wallets with Agent and Wallet(agent_id=...); compare the system wallet before and after instead of assuming it starts at 0; give the change to test_db_schema.py for the seeded system wallet; Decimal only, no specific ids.
+
+**Output:** The full file tests/tests/test_wallet_holds.py, then the changes for test_db_schema.py, then a short list of assumptions.
+
+---
+
+### P40: Wallet slice 2 implementation (TDD, green step)
+
+**Context:** Same chat as P35. I told it the tests were failing and that I had added three tests (replay of a hold of the whole balance, negative fee, unknown agent wallet) and replaced the last test in test_db_schema.py.
+
+**Role:** You are a Python developer who practises test-driven development, using SQLAlchemy 2.0 and Alembic.
+
+**Context:** The existing service functions and helpers, app/money.py, calculate_commission, the latest migration 7c1e4a9d2f58, and ruff UP, I and FURB rules.
+
+**Task:** Write the code that makes all the new tests pass.
+
+**Constraints:** Add InsufficientFunds, PaymentReferenceConflict, InvalidHoldState, HoldNotFound, get_system_wallet, hold, charge and release, keeping existing functions unchanged; hold checks in order: amount, wallet, existing reference (replay or conflict), funds, then writes, with a same-reference race decided by the unique constraint inside a savepoint; charge finds the hold, validates the fee (0 allowed), checks the agent wallet, handles CHARGED/RELEASED, then writes CHARGE, COMMISSION and FEE_INCOME = fee - commission, never an entry of 0; release mirrors it with HOLD_RELEASE; get_system_wallet with a clear error if missing; a hand-written data migration (down_revision 7c1e4a9d2f58) that inserts the system wallet and deletes it on downgrade; all writes only after all checks; flush only; do not change tests; ruff UP, I and FURB.
+
+**Output:** The full new app/accounts/service.py, the full migration file with the command to create it, a short explanation of the order of checks in hold and charge, then anything risky or unnecessary.

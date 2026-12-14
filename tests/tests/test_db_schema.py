@@ -159,8 +159,30 @@ def test_ledger_entry_with_zero_amount_is_rejected(db_session: Session):
         "ck_ledger_entries_amount_positive",
     )
 
-# Keep this test last: it only proves something if earlier tests wrote data.
-@pytest.mark.parametrize("model", [Customer, Agent, Wallet, Hold, LedgerEntry])
-def test_tables_are_empty_at_the_start_of_every_test(db_session: Session, model):
+# Keep these last: they only prove something if earlier tests wrote data.
+@pytest.mark.parametrize("model", [Customer, Agent, Hold, LedgerEntry])
+def test_tables_without_seed_data_are_empty_at_the_start_of_every_test(
+    db_session: Session, model
+):
     count = db_session.scalar(select(func.count()).select_from(model))
     assert count == 0
+
+
+def test_no_customer_or_agent_wallets_exist_at_the_start_of_every_test(
+    db_session: Session,
+):
+    count = db_session.scalar(
+        select(func.count())
+        .select_from(Wallet)
+        .where(Wallet.customer_id.is_not(None) | Wallet.agent_id.is_not(None))
+    )
+    assert count == 0
+
+
+def test_exactly_one_system_wallet_exists(db_session: Session):
+    count = db_session.scalar(
+        select(func.count())
+        .select_from(Wallet)
+        .where(Wallet.customer_id.is_(None), Wallet.agent_id.is_(None))
+    )
+    assert count == 1
