@@ -510,3 +510,38 @@ def test_charge_with_an_unknown_agent_wallet_raises_wallet_not_found_and_writes_
     assert _written(db_session) == written_before
     assert _hold_status(db_session, REFERENCE) == HoldStatus.HELD
     assert _balance(db_session, wallet_id) == (Decimal("647.50"), Decimal("352.50"))
+    
+
+# ---------------------------------------------------------------------------
+# Slice 3: deferred checks from the slice 2 review
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("owner", ["customer", "system"])
+def test_charge_with_a_non_agent_wallet_as_agent_wallet_raises_wallet_not_found(
+    db_session: Session, owner: str
+):
+    _held_wallet(db_session)
+    if owner == "customer":
+        not_an_agent_wallet_id = _funded_wallet(db_session, mobile_number="01099999999")
+    else:
+        not_an_agent_wallet_id = _system_wallet_id(db_session)
+    written_before = _written(db_session)
+
+    with pytest.raises(WalletNotFound):
+        charge(db_session, REFERENCE, FEE, agent_wallet_id=not_an_agent_wallet_id)
+
+    assert _written(db_session) == written_before
+    assert _hold_status(db_session, REFERENCE) == HoldStatus.HELD
+
+
+def test_charge_with_a_fee_larger_than_the_hold_amount_raises_invalid_amount(
+    db_session: Session,
+):
+    _held_wallet(db_session)
+    written_before = _written(db_session)
+
+    with pytest.raises(InvalidAmount):
+        charge(db_session, REFERENCE, Decimal("352.51"))  # hold is 352.50
+
+    assert _written(db_session) == written_before
+    assert _hold_status(db_session, REFERENCE) == HoldStatus.HELD
