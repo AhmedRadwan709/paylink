@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -18,6 +19,7 @@ from app.accounts.service import (
     MobileNumberAlreadyRegistered,
     WalletNotFound,
     get_balance,
+    get_history,
     register_customer,
     top_up,
 )
@@ -197,3 +199,38 @@ def test_balance_of_a_wallet_that_does_not_exist_raises_wallet_not_found(
 def test_every_entry_type_has_a_balance_effect():
     """A new EntryType without an ENTRY_EFFECTS line must fail here, not in production."""
     assert set(ENTRY_EFFECTS) == set(EntryType)
+
+
+# ---------------------------------------------------------------------------
+# get_history
+# ---------------------------------------------------------------------------
+
+def test_get_history_returns_the_entries_newest_first(db_session: Session):
+    wallet_id = _register(db_session)
+    # The newer entry is inserted first (lower id), so ordering by id would be wrong.
+    for reference, created_at in (
+        ("NEWER", datetime(2026, 12, 2, 10, 0, tzinfo=UTC)),
+        ("OLDER", datetime(2026, 12, 1, 10, 0, tzinfo=UTC)),
+    ):
+        db_session.add(
+            LedgerEntry(
+                wallet_id=wallet_id,
+                entry_type=EntryType.TOP_UP,
+                amount=Decimal("10.00"),
+                reference=reference,
+                created_at=created_at,
+            )
+        )
+    db_session.flush()
+
+    history = get_history(db_session, wallet_id)
+
+    assert isinstance(history, list)
+    assert [entry.reference for entry in history] == ["NEWER", "OLDER"]
+
+
+def test_get_history_for_an_unknown_wallet_raises_wallet_not_found(
+    db_session: Session,
+):
+    with pytest.raises(WalletNotFound):
+        get_history(db_session, MISSING_WALLET_ID)

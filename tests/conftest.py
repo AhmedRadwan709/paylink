@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
@@ -13,6 +14,28 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.accounts.models import Agent, Customer, Hold, LedgerEntry, Wallet
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# A value that never connects. Creating the engine does not open a connection.
+PLACEHOLDER_DATABASE_URL = (
+    "postgresql+psycopg2://placeholder:placeholder@localhost:5432/placeholder_test"
+)
+
+
+def _ensure_database_url() -> None:
+    """Make 'import app.main' work when DATABASE_URL is not set (local runs).
+
+    app.db.session reads DATABASE_URL the first time it is imported. CI sets it.
+    Locally we fall back to TEST_DATABASE_URL, or to a placeholder. Tests never
+    use this engine: the client fixture replaces get_db with db_session, and
+    _upgrade_to_head overrides the URL for Alembic.
+    """
+    if not os.environ.get("DATABASE_URL"):
+        os.environ["DATABASE_URL"] = (
+            os.environ.get("TEST_DATABASE_URL") or PLACEHOLDER_DATABASE_URL
+        )
+
+
+_ensure_database_url()
 
 
 def _get_test_database_url() -> str:
@@ -107,3 +130,20 @@ def committed_session_factory(db_engine: Engine) -> Iterator[sessionmaker[Sessio
     _delete_test_data(db_engine)
     yield sessionmaker(bind=db_engine)
     _delete_test_data(db_engine)
+
+
+@pytest.fixture
+def client(db_session: Session) -> Iterator[TestClient]:
+    """TestClient whose get_db dependency yields the rolled-back test session."""
+    # Imported here, after _ensure_database_url() has run.
+    from app.db.session import get_db
+    from app.main import app
+
+    def override_get_db() -> Iterator[Session]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.pop(get_db, None)
