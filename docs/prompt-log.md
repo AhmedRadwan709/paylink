@@ -48,6 +48,7 @@
 | 44 | 2026-12-15 | Amr | Code: Wallet slice 4 API tests (TDD red) | Claude (Opus) | See P44 below | Wrote tests/tests/test_wallet_api.py with FastAPI TestClient (register 201 and duplicate 409; top-up 201 with the entry and the balance as strings, two top-ups give "150.25"; 422 with nothing written for a JSON number, "0.00", "-10.00" and "10.005"; 404 for an unknown wallet on top-up, balance and transactions; empty balance and history for a new wallet; history newest first using explicit created_at values; spy tests for one commit on success and a rollback on errors; an OpenAPI test that lists the four paths and no hold, charge or release path), a conftest change that sets DATABASE_URL from TEST_DATABASE_URL or a placeholder that never connects, a client fixture that overrides get_db with db_session, and 2 get_history service tests; listed 8 assumptions. | Fixed, after review with a second Claude chat used as a checker: the client fixture imported TestClient only under TYPE_CHECKING so a missing httpx would not break other tests, but httpx is already in requirements.txt, so I imported it normally at the top to keep it simple. Accepted the explicit created_at values in the newest-first test: inside one transaction now() is the same for every row, and inserting the newer entry first proves the order comes from the date, not the id. Accepted the OpenAPI test because it fails automatically if anyone adds a public charge route. CI failed at "Run tests" (cannot import name 'get_history'): correct red step; the coverage summary step also failed because no tests ran. |
 | 45 | 2026-12-15 | Amr | Code: Wallet slice 4 API implementation (TDD green) | Claude (Opus) | See P45 below | Wrote get_history (newest first by created_at, then id), app/accounts/api.py (APIRouter, Pydantic models with money as strings, InvalidAmount 422, WalletNotFound 404, MobileNumberAlreadyRegistered 409, a write block that commits once or rolls back, length limits matching the columns, wallet_id limited to the integer range) and app/main.py including the router; explained the request flow and listed 12 risks. | Fixed, after review with a second Claude chat used as a checker: its own risk list said Decimal() also accepts " 100 ", "1e2" and "1_000", so I replaced its validator with a strict pattern (^\d{1,10}(\.\d{1,2})?$) that rejects them with 422. Its 409 message repeated the mobile number back to the client, so I changed it to "This mobile number is already registered.". It could not see our /health route and wrote {"status": "ok"} as a stand-in, so I kept ours ({"status": "healthy", "service": "paylink"}) because the Docker and deploy health checks use it. Of its other risks I accepted 2 (the length and id limits turn bad input into 422 instead of a database 500; the wallet id query in the route keeps the service unchanged) and deferred 3 (top-up idempotency, history pagination, authentication). Verified: CI 200 passed (178 before), coverage 79.98% with api.py at 100%, and live in Swagger /docs (top-up "100.00" gives 201, a second top-up adds up, the JSON number 1000 gives 422 "Input should be a valid string"). |
 | 46 | 2026-12-17 | Youssef | Code: ElectroCo adapter | Claude (sonnet5.5) | See P-EA1 below | Tests first (in-process transport, stub transports), then ElectroCoAdapter with timeout mapped to TIMEOUT, failed inquiry raising BillerError, Decimal-only money and config from environment variables | Accepted: 33 tests failed first (module not found), then all passed unchanged. Checked the mapping against the contract: PAID gives CONFIRMED, REFUSED carries code and reason, 5xx and timeouts give TIMEOUT, failed inquiries raise BillerError, no float, no payment-state names. The only thing I changed was where I first put the test folder. |
+| 47 | 2026-12-17 | Youssef | Code: AquaCo adapter | Claude (sonnet5.5) | See P-AA1 below | Tests first, then AquaCoAdapter using the ElectroCo adapter as the pattern: XML requests, A201 and Faults on HTTP 200 mapped to REFUSED, timeouts, 5xx and unreadable XML mapped to TIMEOUT, failed inquiries raising BillerError, Decimal-only money, config from environment variables | Fixed: the tests failed first (module not found), then all passed. The AI noticed that pay(biller_reference, amount) has no account parameter although PayBill needs AccountNo, and worked around it by remembering the account from the last inquiry. I kept that workaround because changing the BillerAdapter Protocol would break processor.py. Known limitation: one adapter instance per payment is required, so the Factory must create a new instance each time. |
 
 ## Full prompts
 
@@ -1007,6 +1008,7 @@ Behaviour:
 **Constraints:** In service.py add only get_history(session, wallet_id) -> list[LedgerEntry], ordered by created_at DESC then id DESC, raising WalletNotFound, and keep everything else unchanged. A new app/accounts/api.py with an APIRouter (tags=["Accounts and Wallet"]) and Pydantic v2 models: request amounts are JSON strings only (a JSON number or an invalid decimal string gives 422), response amounts are strings with exactly 2 decimals. The four routes with 201 for the two POSTs and 200 for the two GETs, and no route for hold, charge or release. Map InvalidAmount 422, WalletNotFound 404, MobileNumberAlreadyRegistered 409 with a short detail message. Write routes commit once after the service call and roll back on any exception; read routes do not commit. Include the router in app/main.py and keep GET /health unchanged. Short summaries and descriptions for the /docs page. Do not change tests; ruff UP, I, FURB and BLE.
 
 **Output:** The new get_history function, the full app/accounts/api.py, the full new app/main.py, then a short explanation of how a request flows through a route, then anything risky or unnecessary.
+
 ---
 
 ### P-EA1: ElectroCo adapter
@@ -1034,3 +1036,35 @@ Behaviour:
 - No payment-state names (Unknown, Failed...) in biller_integration. No database code. No extra classes or methods.
 
 **5. Expected output:** (1) Assumptions (max 5). (2) The TEST file. (3) electroco.py. (4) The command to run the tests. Then a table: Requirement | Test that covers it.
+
+---
+
+### P-AA1: AquaCo adapter
+
+**Context pasted before the prompt:** base.py, electroco.py (the finished ElectroCo adapter) and its test file, as the pattern to follow.
+
+**1. Context / Role:** You are a senior Python engineer on the PayLink bill-payment backend. The ElectroCo adapter above is the pattern. I now need the AquaCo adapter. Adapters hide the biller's protocol and NEVER decide the payment state.
+
+**2. Task:** Stage 1: write pytest tests for the AquaCo adapter against the AquaCo mock app in-process. Stage 2: write app/biller_integration/aquaco.py so they pass. List assumptions first. Do not change base.py or electroco.py.
+
+**3. Input:**
+AquaCo mock (mock_billers/aquaco/app.py), XML over HTTP, routes under /v1/soap:
+- POST GetBill `<GetBillRequest><AccountNo/></GetBillRequest>` -> `<GetBillResponse><AccountNo/><AmountDue>120.00</AmountDue><Currency/></GetBillResponse>`
+- POST PayBill `<PayBillRequest><TxnRef/><AccountNo/><Amount/></PayBillRequest>` -> `<PayBillResponse><TxnRef/><Result>OK</Result></PayBillResponse>`, or Result FAIL with ErrCode and ErrText (A201 "amount exceeds bill")
+- POST QueryTxn `<QueryTxnRequest><TxnRef/></QueryTxnRequest>` -> Result OK or NOTFOUND
+- Faults come back as HTTP 200 `<Fault><FaultCode/><FaultText/></Fault>` (A404 account not found, A400 bad request). Error mode gives HTTP 500 with a Fault A500, down mode 503. Normal responses take 2 to 4 s (MIN_DELAY and MAX_DELAY environment variables, tests set 0), slow mode waits SLOW_SECONDS.
+
+Mapping rules:
+- inquiry(service_code, inputs): send inputs["account_number"]; return BillInquiry(amount). Any Fault, HTTP error, timeout, connection failure or unusable XML raises BillerError.
+- pay(biller_reference, amount): CONFIRMED when Result is OK; REFUSED with ErrCode and ErrText when Result is FAIL; a Fault (A404, A400) is also REFUSED with FaultCode and FaultText (the biller clearly did not take the payment); timeout, connection error, HTTP 5xx or unreadable XML gives TIMEOUT. Send the amount with 2 decimals.
+- query_status(biller_reference): CONFIRMED for OK, NOT_FOUND for NOTFOUND; Fault, timeout, 5xx or unusable XML raises BillerError.
+- handle_callback: raise NotImplementedError.
+- Timeout 10 s and base URL from AQUACO_BASE_URL and BILLER_TIMEOUT_SECONDS, plus an aquaco_client() function like electroco_client().
+
+**4. Constraints:**
+- Decimal only, never float. Parse XML with xml.etree.ElementTree, no new dependencies.
+- Same test approach as the ElectroCo tests (reuse the in-process transport idea and MockTransport stubs).
+- Files: app/biller_integration/aquaco.py and tests/tests/biller_integration/test_aquaco_adapter.py. No __init__.py in tests.
+- No payment-state names, no database code, no extra classes.
+
+**5. Expected output:** (1) Assumptions (max 5). (2) The TEST file. (3) aquaco.py. (4) The run command. Then a table: Requirement | Test that covers it.
