@@ -269,6 +269,18 @@ def get_balance(session: Session, wallet_id: int) -> Balance:
     return Balance(available=to_cents(available), held=to_cents(held))
 
 
+def get_history(session: Session, wallet_id: int) -> list[LedgerEntry]:
+    """Return the ledger entries of a wallet, newest first."""
+    _require_wallet(session, wallet_id)
+    return list(
+        session.scalars(
+            select(LedgerEntry)
+            .where(LedgerEntry.wallet_id == wallet_id)
+            .order_by(LedgerEntry.created_at.desc(), LedgerEntry.id.desc())
+        )
+    )
+
+
 # ---------------------------------------------------------------------------
 # Holds: hold, charge, release
 # ---------------------------------------------------------------------------
