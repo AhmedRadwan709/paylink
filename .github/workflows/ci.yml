@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, docs/phase2-adr ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -23,6 +24,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Set up PostgreSQL
+        run: |
+          sudo service postgresql start
+          sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD 'paylink_test_password';"
+          sudo -u postgres psql -c "CREATE USER paylink_test_user WITH SUPERUSER PASSWORD 'paylink_test_password';" || true
+          sudo -u postgres psql -c "CREATE DATABASE paylink_test OWNER paylink_test_user;" || true
+          sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE paylink_test TO paylink_test_user;"
+          pg_isready -h localhost -p 5432
 
       - name: Run tests
         env:
