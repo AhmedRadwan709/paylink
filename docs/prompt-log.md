@@ -51,6 +51,9 @@
 | 47 | 2026-12-17 | Youssef | Code: AquaCo adapter | Claude (sonnet5.5) | See P-AA1 below | Tests first, then AquaCoAdapter using the ElectroCo adapter as the pattern: XML requests, A201 and Faults on HTTP 200 mapped to REFUSED, timeouts, 5xx and unreadable XML mapped to TIMEOUT, failed inquiries raising BillerError, Decimal-only money, config from environment variables | Fixed: the tests failed first (module not found), then all passed. The AI noticed that pay(biller_reference, amount) has no account parameter although PayBill needs AccountNo, and worked around it by remembering the account from the last inquiry. I kept that workaround because changing the BillerAdapter Protocol would break processor.py. Known limitation: one adapter instance per payment is required, so the Factory must create a new instance each time. |
 | 48 | 2026-12-17 | Amr | DevOps: pinned dependencies | Claude (Opus) | See P48 below | Suggested pinning the 10 direct dependencies in requirements.txt to the exact versions from my working .venv (pip freeze), not the whole freeze list, and adding --default-timeout=120 --retries 10 to the pip install line in the Dockerfile. | Accepted, after checking: pinning the full pip freeze would have broken the Docker build, because it contains Windows-only packages (colorama) and misses Linux-only extras that uvicorn[standard] installs in the container, so only direct dependencies are pinned. Verified: pip install -r requirements.txt reported every package as already satisfied (nothing changed), docker compose build --no-cache installed the same versions with no backtracking (about 4 minutes on a slow network, where the old 15-second timeout had failed), /health returned healthy, and CI passed. Known limitation: indirect dependencies are still not pinned; a lock file (for example pip-tools) would fix that and is deferred. |
 | 49 | 2026-12-17 | Amr | DevOps: restore CI checks and deploy job | Claude (Opus) | See P49 below | Found that a ci.yml change (39d9f13) had removed ruff, the 70% coverage gate and the coverage summary. Wrote a new ci.yml: Postgres 16 service and Python 3.11 matching docker-compose and the Dockerfile, ruff, pytest with --cov-fail-under=70, the coverage table in the job summary, docker compose build, and a deploy job (only on push to main, after the tests, on the self-hosted runner) that runs docker compose up -d --build --wait and a curl health check on /health. | Fixed, after checking locally before pushing: restoring ruff found 5 lint errors in teammates' code; 4 were fixed automatically (import style and sorting, Decimal(120) instead of Decimal("120")) and for TRY004 I rejected ruff's suggestion to raise TypeError, because the value is bad data from the biller and changing the exception type could change how the adapter handles it, so I kept ValueError with a noqa and a reason. Coverage ignored app/broker because it had no __init__.py; adding it made the total honest: 76.84% instead of 82.93%, with the broker at 0%. Used curl.exe in the deploy job because curl in Windows PowerShell is a different command. Kept the teammate's workflow_dispatch and docs/phase2-adr triggers. Verified: ruff clean, 280 passed. The deploy job runs once the runner is registered. |
+| 50 | 2026-12-17 | Amr | Quality: hard-case tracker | Claude (Opus) | See P50 below | Wrote docs/hard-cases.md: the 8 hard cases from brief section 2.7 with their required outcome, automated test, owner and status, filling in only what was known (#1 and #4 have tests; #2, #3 and #6 are covered only at adapter or mock level) and marking the rest "to confirm". | Accepted, after checking that every test file named in the table exists in the test run (test_duplicate_payment_hard_case_1.py, test_wallet_concurrency.py, both adapter test files, test_topupnet_mock.py). Owners come from our task split. The table showed that 5 of the 8 cases still need an end-to-end test, so I asked the teammates in the pull request to update their rows. |
+| 51 | 2026-12-17 | Amr | DevOps: README run, tests, CI/CD and rollback | Claude (Opus) | See P51 below | Rewrote README.md: run with two commands (git clone and docker compose -f paylink/docker-compose.yml up --build), what to open, a short wallet example, how to run tests, what the pipeline does, rollback for the app (revert the pull request, the pipeline redeploys) and the database (back up, then alembic downgrade -1 before reverting the code), and the project layout. | Fixed, after testing the two commands on a fresh clone in a separate folder: the first try failed because my own database container already used port 5432, so I added a troubleshooting tip for "port is already allocated". Kept -f instead of cd so it stays two commands and works in PowerShell and bash. Checked the rollback order: the downgrade must run before the revert, because the revert removes the migration file the downgrade needs. Noticed that docker-compose.yml does not start the mock billers the brief asks for and flagged it to Youssef instead of claiming it in the README. Verified: new database, all 3 migrations applied, /health returned 200. |
+| 52 | 2026-12-17 | Amr | DevOps: deployment comparison | Claude (Opus) | See P52 below | Wrote docs/deployment-comparison.md comparing local (self-hosted runner), AWS Lightsail and DigitalOcean App Platform on monthly cost, scaling, availability, backups and risks, using current official pricing pages (Lightsail container from $7 and managed PostgreSQL from $15; DigitalOcean container from $5, managed PostgreSQL from $15, autoscaling only on dedicated plans), with the decision: local for the course, Lightsail for a real pilot. | Accepted, after checking that every price has an official source link and adding the date the prices were checked, because cloud prices change. Azure was considered first, but its pricing pages showed no prices without the calculator, so DigitalOcean was used as the second cloud. Added the risk that customer financial data would be stored outside Egypt, which matters for a payment system. |
 
 ## Full prompts
 
@@ -1091,3 +1094,33 @@ Mapping rules:
 
 **Output asked for:** The full ci.yml, with the reason for each step.
 
+
+---
+
+### P50: Hard-case tracker
+
+**Context:** Asked in a conversation with Claude, not as a structured prompt, so the request below is a summary. I gave section 2.7 of the brief (the 8 hard cases), the list of test files from our latest test run, and who owns which module.
+
+**Request (summarised):** Make a tracker that shows, for each hard case, which automated test covers it, who owns it and its status, without claiming tests that do not exist.
+
+**Output asked for:** A Markdown table for docs/hard-cases.md with a status legend.
+
+---
+
+### P51: README with two-command run and rollback
+
+**Context:** Asked in a conversation with Claude, not as a structured prompt, so the request below is a summary. I gave the current README, docker-compose.yml, the Dockerfile, the CI workflow, and the brief's requirements: "The README lets a stranger run the system with two commands" and rollback steps.
+
+**Request (summarised):** Rewrite the README so a stranger can run PayLink with two commands, and document how to run the tests, what the pipeline does, and how to roll back the app and the database.
+
+**Output asked for:** The full README.md.
+
+---
+
+### P52: Deployment comparison
+
+**Context:** Asked in a conversation with Claude, not as a structured prompt, so the request below is a summary. I gave the brief's requirement to compare a local deployment with two clouds on cost, scaling and risk, and our stack (one FastAPI container and PostgreSQL 16).
+
+**Request (summarised):** Compare our local deployment with two cloud options that fit a small container and a managed PostgreSQL, using current prices, and recommend one.
+
+**Output asked for:** A comparison table for docs/deployment-comparison.md with a decision and sources.
