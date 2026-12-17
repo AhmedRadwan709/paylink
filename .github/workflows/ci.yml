@@ -11,6 +11,26 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: paylink_test_user
+          POSTGRES_PASSWORD: paylink_test_password
+          POSTGRES_DB: paylink_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paylink_test_user -d paylink_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg2://paylink_test_user:paylink_test_password@localhost:5432/paylink_test
+      DATABASE_URL: postgresql+psycopg2://paylink_test_user:paylink_test_password@localhost:5432/paylink_test
+      PYTHONPATH: .
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -18,25 +38,37 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Set up PostgreSQL
-        run: |
-          sudo service postgresql start
-          sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD 'paylink_test_password';"
-          sudo -u postgres psql -c "CREATE USER paylink_test_user WITH SUPERUSER PASSWORD 'paylink_test_password';" || true
-          sudo -u postgres psql -c "CREATE DATABASE paylink_test OWNER paylink_test_user;" || true
-          sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE paylink_test TO paylink_test_user;"
-          pg_isready -h localhost -p 5432
+      - name: Lint with ruff
+        run: ruff check .
 
-      - name: Run tests
-        env:
-          TEST_DATABASE_URL: postgresql+psycopg2://paylink_test_user:paylink_test_password@localhost:5432/paylink_test
-          DATABASE_URL: postgresql+psycopg2://paylink_test_user:paylink_test_password@localhost:5432/paylink_test
-        run: |
-          pytest
+      - name: Run tests with coverage (minimum 70%)
+        run: pytest -rs --cov=app --cov-report=term-missing --cov-fail-under=70
+
+      - name: Coverage summary
+        if: always()
+        run: python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build Docker images
+        run: docker compose build
+
+  deploy:
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build and start the stack
+        run: docker compose up -d --build --wait
+
+      - name: Health check
+        run: curl.exe --fail --silent --show-error --retry 10 --retry-delay 3 --retry-all-errors http://localhost:8000/health

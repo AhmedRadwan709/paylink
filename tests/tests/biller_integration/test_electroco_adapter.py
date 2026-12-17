@@ -171,7 +171,7 @@ def test_pay_paid_is_confirmed(adapter):
 
 @pytest.mark.parametrize(
     "amount, expected",
-    [(Decimal("350"), "350.00"), (Decimal("12.5"), "12.50"), (Decimal("0.1"), "0.10")],
+    [(Decimal(350), "350.00"), (Decimal("12.5"), "12.50"), (Decimal("0.1"), "0.10")],
 )
 def test_pay_sends_amount_as_string_with_two_decimals(amount, expected):
     sent = []

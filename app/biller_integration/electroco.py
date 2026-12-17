@@ -42,7 +42,7 @@ class ElectroCoAdapter:
         try:
             raw = response.json()["amount_due"]
             if not isinstance(raw, str):  # amounts are parsed from strings only
-                raise ValueError("amount_due must be a string")
+                raise ValueError("amount_due must be a string")  # noqa: TRY004 - bad biller data, handled like any invalid amount
             amount = Decimal(raw)
             if not amount.is_finite():
                 raise ValueError("amount_due must be finite")
