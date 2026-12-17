@@ -221,7 +221,7 @@ def test_pay_ok_is_confirmed(paying_adapter, amount):
 
 @pytest.mark.parametrize(
     "amount, expected",
-    [(Decimal("120"), "120.00"), (Decimal("12.5"), "12.50"), (Decimal("0.1"), "0.10")],
+    [(Decimal(120), "120.00"), (Decimal("12.5"), "12.50"), (Decimal("0.1"), "0.10")],
 )
 def test_pay_sends_xml_with_account_and_two_decimals(amount, expected):
     sent = []
