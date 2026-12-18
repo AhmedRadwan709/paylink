@@ -183,7 +183,7 @@ def test_pay_accepted_is_accepted_pending(ready, callbacks):
 
 @pytest.mark.parametrize(
     "amount, expected",
-    [(Decimal("50"), "50.00"), (Decimal("12.5"), "12.50"), (Decimal("0.1"), "0.10")],
+    [(Decimal(50), "50.00"), (Decimal("12.5"), "12.50"), (Decimal("0.1"), "0.10")],
 )
 def test_pay_sends_json_with_phone_callback_url_and_two_decimals(amount, expected):
     sent = []
