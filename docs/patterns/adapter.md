@@ -56,3 +56,30 @@ Tool: Claude (sonnet5.5). Full prompts in the prompt log: entry 46 (P-EA1, Elect
 |---|---|---|
 | ElectroCo: tests first, then adapter with the mapping above | Accepted | 33 tests failed first, then all passed unchanged; mapping matches the contract |
 | AquaCo: remember the account from the last inquiry because
+
+## 6. The final code
+
+The contract is the only thing Payment Processing may depend on (`app/biller_integration/base.py`):
+
+```python
+class BillerAdapter(Protocol):
+    def inquiry(self, service_code: str, inputs: dict[str, object]) -> BillInquiry: ...
+    def pay(self, biller_reference: str, amount: Decimal) -> PayResult: ...
+    def query_status(self, biller_reference: str) -> BillerQueryStatus: ...
+    def handle_callback(self, payload: dict[str, object]) -> tuple[str, BillerOutcome]: ...
+```
+
+Each adapter hides one protocol and reports only what the biller said. Example: the ElectroCo adapter after the v2 change keeps returning `Decimal` EGP although the wire format is integer piasters (`app/biller_integration/electroco.py`):
+
+```python
+def _egp_to_piasters(amount: Decimal) -> int:
+    if not amount.is_finite():
+        raise BillerError("amount must be a finite number")
+    numerator, denominator = amount.as_integer_ratio()
+    piasters, remainder = divmod(numerator * 100, denominator)
+    if remainder:
+        raise BillerError("amount is not a whole number of piasters")
+    return piasters
+```
+
+Full files: `app/biller_integration/base.py`, `electroco.py`, `aquaco.py`, `topupnet.py`.
