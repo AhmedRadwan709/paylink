@@ -66,6 +66,8 @@
 | 62 | 2026-12-18 | Amr | Quality: commit the ruff configuration | Claude (Opus) | See P62 below | Found that no ruff config was committed, so CI ran ruff's default rules only while we used stricter rules locally; wrote ruff.toml with E4, E7, E9, F, UP, I, FURB and BLE, Python 3.11 as in the Dockerfile, and our packages as first-party for import sorting. | Fixed: a first check without a Python version passed only because ruff assumed an older Python; with 3.11 it flagged UP042 twice in app/biller_integration/base.py. Rejected changing those enums from (str, Enum) to StrEnum, because that changes what str() returns in another member's module, so UP042 is ignored with the reason written in the file. Verified: ruff check . passes with ruff 0.17.7. |
 | 63 | 2026-12-18 | Amr | Report: my sections | Claude (Opus) | See P63 below | Drafted my report sections: pipeline and local deployment with a flow diagram, test and coverage results with a TDD table, the deployment comparison, the Strategy pattern entry, and lessons about AI with counts from the prompt log. | Fixed: corrected the TDD table from my own screenshots (slice 1 passed 84 tests in CI, not 74 from a local run; added the commit ids for the red, green and cleanup steps), removed the author line, and picked 10 of my 20 screenshots so the team report stays within 15 pages. Checked the prompt-log counts: 52 entries, 20 accepted, 29 fixed, 3 where the first answer was wrong. |
 | 64 | 2026-12-18 | Youssef | Code: ElectroCo API v2 change | Claude (sonnet5.5) | See P-EV1 below | Added /v2 routes to the ElectroCo mock next to the untouched /v1 routes (new field names, integer piasters, HMAC-SHA256 X-Signature header) and updated electroco.py to talk v2 with exact Decimal conversion between EGP and piasters | Accepted: the new tests failed first, then all passed. Checked that the amount conversion uses Decimal only, a fractional piaster raises BillerError, the secret comes from ELECTROCO_SECRET, and git diff --stat shows only ElectroCo files changed (base.py, factory.py, the other adapters and processor.py untouched). |
+| 65 | 2026-12-18 | Youssef | Docs: Adapter and Factory pattern notes | Claude (sonnet5.5) | See P-PN1 below | Two pattern notes (adapter.md, factory.md) in the same eight sections as the Strategy note, with every fact I could not know left as a [bracket] | Fixed: the first draft was in docs/design-patterns/ and was not in the structure of the existing Strategy note, so I pasted that note and asked for the same structure. The AI also left the real prompts, verdicts and commit hashes as brackets instead of inventing them, which was correct. |
+| 66 | 2026-12-18 | Youssef | Docs: Adapter and Factory pattern notes (fill the brackets) | Claude (sonnet5.5) | See P-PN2 below | Both notes completed from my real factory.py, adapter heads, prompt-log entries and git history, with a critique table per pattern | Fixed: I checked each statement against my code and log before committing. I corrected the folder to docs/patterns/ and set the entry 54 verdict. Two critique points (unclosed HTTP clients, stateful adapters) come from reading my own code, and I kept them because I can explain them at the discussion. Section 6 of adapter.md was cut off when pasted, so I asked for it again. |
 
 ## Full prompts
 
@@ -1253,8 +1255,6 @@ Stage 1: write pytest tests. Stage 2: write app/biller_integration/factory.py. L
 **Task:** Summarize concise defense talking points and trade-offs for ADRs 0001–0003, `InMemoryBroker`, `ReconciliationService`, and `NotificationService`.
 
 **Outcome:** Prepared defense notes covering design rationale, failure modes, and idempotency guarantees.
-````[cite: 3]
-
 
 ---
 
@@ -1313,3 +1313,30 @@ v2 contract (JSON, under /v2):
 - No new classes beyond what v2 needs.
 
 **5. Expected output:** (1) Assumptions (max 5). (2) The changed or added TEST parts. (3) The full changed app files. (4) The run command. Then a table: Requirement | Test that covers it.
+
+---
+
+### P-PN1: Adapter and Factory pattern notes
+
+**Context pasted before the prompt:** the Strategy pattern note written by Amr (`docs/patterns/strategy.md`), as the structure to follow.
+
+**1. Context / Role:** You are a senior engineer helping a student write design-pattern notes for the PayLink year-work project. The brief asks, for each pattern: the problem, the code before, the AI refactoring prompt and answer, my critique of the answer (what was wrong, unnecessary or risky), the final code, and a table mapping the pattern to folders. My module is Biller Integration (`app/biller_integration/`): the Adapter pattern (`base.py`, `electroco.py`, `aquaco.py`, `topupnet.py`) and the Factory pattern (`factory.py`).
+
+**2. Task:** Write one Markdown file per pattern, `adapter.md` and `factory.md`, as text I can paste into GitHub. Use exactly the same sections as the pasted Strategy note.
+
+**3. Input:** The Strategy note is pasted above. My work so far: three adapters written test-first against mock billers, a factory with `get_adapter` and `register_biller`, and the ElectroCo v2 change that touched only four files.
+
+**4. Constraints:**
+- Do not invent prompts, verdicts, commit hashes or test numbers. Anything you cannot know stays as a [bracket] I will fill in.
+- No float for money in any code shown. Keep code excerpts short.
+- Do not claim the payment route already uses the adapters unless I say so.
+
+**5. Expected output:** Two Markdown blocks, one per file, each with the eight sections of the Strategy note. After them, a short list of what I must fill in.
+
+---
+
+### P-PN2: Adapter and Factory pattern notes, fill the brackets
+
+**Context pasted before the prompt:** none new in the chat. Sent after P-PN1, with my real material pasted: `factory.py`, the top of `aquaco.py` and `topupnet.py`, my prompt-log entries for the adapters and the factory, and `git log --oneline --reverse` for `app/biller_integration`.
+
+Fill the brackets in both notes using only the code, prompt-log entries and git history I pasted. Keep a [bracket] for anything those do not show. Put the notes in `docs/patterns/` next to the other pattern notes. Write the critique tables from my real verdicts, and add problems you can see in my code, such as resources that are never closed or adapters that keep state between calls.
