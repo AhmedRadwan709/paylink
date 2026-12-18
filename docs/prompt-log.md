@@ -56,6 +56,12 @@
 | 52 | 2026-12-17 | Amr | DevOps: deployment comparison | Claude (Opus) | See P52 below | Wrote docs/deployment-comparison.md comparing local (self-hosted runner), AWS Lightsail and DigitalOcean App Platform on monthly cost, scaling, availability, backups and risks, using current official pricing pages (Lightsail container from $7 and managed PostgreSQL from $15; DigitalOcean container from $5, managed PostgreSQL from $15, autoscaling only on dedicated plans), with the decision: local for the course, Lightsail for a real pilot. | Accepted, after checking that every price has an official source link and adding the date the prices were checked, because cloud prices change. Azure was considered first, but its pricing pages showed no prices without the calculator, so DigitalOcean was used as the second cloud. Added the risk that customer financial data would be stored outside Egypt, which matters for a payment system. |
 | 53 | 2026-12-18 | Youssef | Code: TopUpNet adapter | Claude (sonnet5.5) | See P-TA1 below | Tests first, then TopUpNetAdapter: no live inquiry (validation only), pay returns ACCEPTED_PENDING, handle_callback maps success and failed, query_status maps SUCCESS, FAILED and 404, Decimal-only money, config from environment variables | Accepted: the tests failed first (module not found), then all passed unchanged. Checked that pay never returns CONFIRMED, callbacks are stateless so the caller must ignore duplicates, and no float or state names are used. Known limitation: one adapter instance per payment is required, because the phone is remembered from inquiry. |
 | 54 | 2026-12-18 | Youssef | Code: Biller Integration Factory | Claude (model) | See P-BF1 below | Tests first, then factory.py: plain dict registry, register_biller(code, builder), get_adapter() returns a new instance per call, rejects unknown or disabled billers, and loads enabled billers from ENABLED_BILLERS environment configuration. Tests use fake builders, monkeypatch environment variables, and register a dummy biller to prove extensibility without modifying the factory. | Pending: implementation and tests must be executed. Acceptance criteria include independent adapter instances, configuration-based enablement, BillerError handling, no real HTTP clients, and the ability to add a biller through one registry entry without changing existing factory code. |
+| 55 | 2026-12-18 | Ahmed | Architecture & Integration | Gemini | See P55 below | Updated payment processing logic to invoke BillerAdapter and map standardized outcomes (CONFIRMED, REFUSED, ACCEPTED_PENDING, TIMEOUT) while preserving idempotent event handling via InMemoryBroker. | Fixed: The initial AI-generated flow did not invoke BillerAdapter directly; manually wired outcome mapping and verified idempotency. |
+| 56 | 2026-12-18 | Ahmed | Architecture Docs | Gemini | See P56 below | Created and organized `docs/patterns/patterns-to-folders.md` mapping State (`app/payments/`), Chain of Responsibility (`app/fraud/`), Pub-Sub (`app/broker/`), and Adapter (`app/biller_integration/`) with payment flow summary. | Accepted: Verified file presence under `docs/patterns/` on `main` and alignment with codebase structure. |
+| 57 | 2026-12-18 | Ahmed | Code Review | Gemini | See P57 below | Verified `app/payments/` outcome/idempotency logic and `app/fraud/` Chain of Responsibility ordering, short-circuiting, and failure event emission. | Accepted: Confirmed valid state transitions and handler invariants prior to PR #56 merge. |
+| 58 | 2026-12-18 | Ahmed | Testing: Broker | Gemini | See P58 below | Created `tests/tests/test_broker.py` covering `InMemoryBroker` publish/subscribe, unknown topics, and idempotency in `NotificationService` and `ReconciliationService`. | Accepted (pending push/verify): Addresses 0% coverage gap on `app/broker/` flagged in review. |
+| 59 | 2026-12-18 | Ahmed | PR & Coordination | Gemini | See P59 below | Finalized PR #56 description/checklist, updated `docs/prompt-log.md`, and coordinated with Youssef and Amr on remaining E2E hard cases (#2, #3, #5, #6, #7, #8). | Accepted: PR #56 CI checks passed green; cross-team E2E follow-ups tracked. |
+| 60 | 2026-12-18 | Ahmed | Defense Prep | Gemini | See P60 below | Prepared 20-minute architecture defense notes covering ADRs 0001–0003, `InMemoryBroker`, `ReconciliationService`, and `NotificationService`. | Accepted: Ready for oral review and architecture Q&A. |
 
 ## Full prompts
 
@@ -670,7 +676,7 @@
 - Do not change any test.
 - The code must pass ruff with default rules.
 
-**Output:** The full new app/fees/calculator.py in one code block, then a short explanation of what changed, then anything you think could be risky or unnecessary in your answer.
+**Output:** The full new app/fees/calculator.py in one code block, then a short explanation of what changed, then anything you think could be risky or unnecessary in your own answer.
 
 ---
 
@@ -834,7 +840,7 @@ Other rules:
 
 **Context pasted before the prompt:** none (new chat). The prompt already contains the contract.
 
-**1. Context / Role:** You are a senior Python engineer working on a FastAPI project tested with pytest. The project is PayLink, a bill-payment backend in Egypt. I am building a MOCK server for the biller AquaCo (water bills). AquaCo uses a SOAP-style XML protocol over HTTP, is slow (2 to 4 seconds), uses different field names and error codes from our other billers, and refuses payments above the bill amount. The mock exists so I can test my adapter later, so it must be able to fail on purpose.
+**1. Context / Role:** You are a senior Python engineer working on a FastAPI project tested with pytest. The project is PayLink, a bill-payment backend in Egypt. It pays bills through billers (electricity, water, mobile). I am building a MOCK server for the biller AquaCo (water bills). AquaCo uses a SOAP-style XML protocol over HTTP, is slow (2 to 4 seconds), uses different field names and error codes from our other billers, and refuses payments above the bill amount. The mock exists so I can test my adapter later, so it must be able to fail on purpose.
 
 **2. Task:** Work in two stages and keep them separate. Stage 1: write the pytest tests for the mock. Stage 2: write the mock server that makes those tests pass. Before the code, list the assumptions you made because the input is incomplete.
 
@@ -886,7 +892,7 @@ Do not rewrite everything. Change only input handling. If the request body is no
 
 **Context pasted before the prompt:** none (new chat). The prompt already contains the contract.
 
-**1. Context / Role:** You are a senior Python engineer working on a FastAPI project tested with pytest. The project is PayLink, a bill-payment backend in Egypt. I am building a MOCK server for the biller TopUpNet (mobile top-up, REST + JSON, asynchronous). TopUpNet first replies "accepted", then calls our callback URL minutes later with "success" or "failed", and sometimes calls the callback twice. The mock exists so I can test my adapter later, so it must fail on purpose.
+**1. Context / Role:** You are a senior Python engineer working on a FastAPI project tested with pytest. The project is PayLink, a bill-payment backend in Egypt. I am building a MOCK server for the biller TopUpNet (mobile top-up, REST + JSON, asynchronous). TopUpNet first replies "accepted", then calls our callback URL minutes later with "success" or "failed", and sometimes calls the callback twice. The mock exists so I can test my adapter later, so it must be able to fail on purpose.
 
 **2. Task:** Work in two stages and keep them separate. Stage 1: write the pytest tests for the mock. Stage 2: write the mock server that makes those tests pass. Before the code, list the assumptions you made because the input is incomplete.
 
@@ -1183,3 +1189,64 @@ Stage 1: write pytest tests. Stage 2: write app/biller_integration/factory.py. L
 
 **5. Expected Output:**
 (1) Assumptions (max 5). (2) The TEST file. (3) factory.py. (4) The run command. Then a table: Requirement | Test that covers it.
+
+---
+
+### P55: Payment process BillerAdapter integration fix
+
+**Context:** Payment processing flow in `app/payments/` and event-driven broker handling (`InMemoryBroker` in `app/broker/`).
+
+**Task:** Ensure the payment process invokes `BillerAdapter`, maps outcomes (`CONFIRMED`, `REFUSED`, `ACCEPTED_PENDING`, `TIMEOUT`) accurately to payment states, and preserves idempotent event handling.
+
+**Outcome:** Manually reviewed and updated the integration after catching that the earlier AI-generated flow did not invoke `BillerAdapter` directly.
+
+---
+
+### P56: Architecture patterns-to-folders mapping
+
+**Context:** PayLink Phase 2 architecture deliverables for Member C (`docs/patterns/patterns-to-folders.md`).
+
+**Task:** Write a concise mapping document linking every implemented design pattern (`State`, `Chain of Responsibility`, `Pub-Sub`, `Adapter`) to its codebase folders/files and summarize the end-to-end payment execution flow.
+
+**Outcome:** Added and committed `docs/patterns/patterns-to-folders.md` to `main`.
+
+---
+
+### P57: Payments and fraud chain verification
+
+**Context:** Pre-submission code review for `app/payments/` and `app/fraud/`.
+
+**Task:** Verify `CONFIRMED`, `REFUSED`, `ACCEPTED_PENDING`, and `TIMEOUT` handling plus idempotency in `app/payments/`, and confirm handler order, short-circuiting, and failure events in `app/fraud/`.
+
+**Outcome:** Verified logic against architecture constraints prior to finalization.
+
+---
+
+### P58: Broker module unit tests (0% coverage fix)
+
+**Context:** Teammate review flagged that `app/broker/` had 0% test coverage in the CI report.
+
+**Task:** Write pytest unit tests in `tests/tests/test_broker.py` covering `InMemoryBroker` (`subscribe`, `publish`, unknown topics) and idempotency in `NotificationService` and `ReconciliationService`.
+
+**Outcome:** Drafted the test suite to raise `app/broker/` coverage.
+
+---
+
+### P59: Prompt log finalization, PR #56, and hard-case coordination
+
+**Context:** Closing out Member C documentation on GitHub (`docs/prompt-log.md` and Pull Request #56) and addressing teammate review gaps.
+
+**Task:** Audit the prompt log, fill out the PR template, verify CI status, and coordinate with Youssef and Amr on remaining end-to-end hard cases (`#2`, `#3`, `#5`, `#6`, `#7`, `#8`).
+
+**Outcome:** Updated `docs/prompt-log.md` via PR #56 with green CI and documented remaining shared E2E follow-ups.
+
+---
+
+### P60: 20-minute architecture defense preparation
+
+**Context:** Final Member C readiness for the PayLink architecture defense.
+
+**Task:** Summarize concise defense talking points and trade-offs for ADRs 0001–0003, `InMemoryBroker`, `ReconciliationService`, and `NotificationService`.
+
+**Outcome:** Prepared defense notes covering design rationale, failure modes, and idempotency guarantees.
+````[cite: 3]
