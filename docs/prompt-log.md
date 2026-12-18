@@ -54,6 +54,7 @@
 | 50 | 2026-12-17 | Amr | Quality: hard-case tracker | Claude (Opus) | See P50 below | Wrote docs/hard-cases.md: the 8 hard cases from brief section 2.7 with their required outcome, automated test, owner and status, filling in only what was known (#1 and #4 have tests; #2, #3 and #6 are covered only at adapter or mock level) and marking the rest "to confirm". | Accepted, after checking that every test file named in the table exists in the test run (test_duplicate_payment_hard_case_1.py, test_wallet_concurrency.py, both adapter test files, test_topupnet_mock.py). Owners come from our task split. The table showed that 5 of the 8 cases still need an end-to-end test, so I asked the teammates in the pull request to update their rows. |
 | 51 | 2026-12-17 | Amr | DevOps: README run, tests, CI/CD and rollback | Claude (Opus) | See P51 below | Rewrote README.md: run with two commands (git clone and docker compose -f paylink/docker-compose.yml up --build), what to open, a short wallet example, how to run tests, what the pipeline does, rollback for the app (revert the pull request, the pipeline redeploys) and the database (back up, then alembic downgrade -1 before reverting the code), and the project layout. | Fixed, after testing the two commands on a fresh clone in a separate folder: the first try failed because my own database container already used port 5432, so I added a troubleshooting tip for "port is already allocated". Kept -f instead of cd so it stays two commands and works in PowerShell and bash. Checked the rollback order: the downgrade must run before the revert, because the revert removes the migration file the downgrade needs. Noticed that docker-compose.yml does not start the mock billers the brief asks for and flagged it to Youssef instead of claiming it in the README. Verified: new database, all 3 migrations applied, /health returned 200. |
 | 52 | 2026-12-17 | Amr | DevOps: deployment comparison | Claude (Opus) | See P52 below | Wrote docs/deployment-comparison.md comparing local (self-hosted runner), AWS Lightsail and DigitalOcean App Platform on monthly cost, scaling, availability, backups and risks, using current official pricing pages (Lightsail container from $7 and managed PostgreSQL from $15; DigitalOcean container from $5, managed PostgreSQL from $15, autoscaling only on dedicated plans), with the decision: local for the course, Lightsail for a real pilot. | Accepted, after checking that every price has an official source link and adding the date the prices were checked, because cloud prices change. Azure was considered first, but its pricing pages showed no prices without the calculator, so DigitalOcean was used as the second cloud. Added the risk that customer financial data would be stored outside Egypt, which matters for a payment system. |
+| 53 | 2026-12-18 | Youssef | Code: TopUpNet adapter | Claude (sonnet5.5) | See P-TA1 below | Tests first, then TopUpNetAdapter: no live inquiry (validation only), pay returns ACCEPTED_PENDING, handle_callback maps success and failed, query_status maps SUCCESS, FAILED and 404, Decimal-only money, config from environment variables | Fixed: CI lint (ruff FURB157) flagged Decimal("50") in the tests, which I changed to Decimal(50), the tests failed first (module not found), then all passed unchanged. Checked that pay never returns CONFIRMED, callbacks are stateless so the caller must ignore duplicates, and no float or state names are used. Known limitation: one adapter instance per payment is required, because the phone is remembered from inquiry. |
 
 ## Full prompts
 
@@ -1124,3 +1125,33 @@ Mapping rules:
 **Request (summarised):** Compare our local deployment with two cloud options that fit a small container and a managed PostgreSQL, using current prices, and recommend one.
 
 **Output asked for:** A comparison table for docs/deployment-comparison.md with a decision and sources.
+
+---
+
+### P-TA1: TopUpNet adapter
+
+**Context pasted before the prompt:** base.py, aquaco.py (the finished AquaCo adapter) and its test file, as the pattern to follow.
+
+**1. Context / Role:** You are a senior Python engineer on the PayLink bill-payment backend. I now need the TopUpNet adapter (mobile top-up, REST + JSON, asynchronous). Adapters hide the biller's protocol and NEVER decide the payment state.
+
+**2. Task:** Stage 1: write pytest tests for the TopUpNet adapter against the TopUpNet mock app in-process. Stage 2: write app/biller_integration/topupnet.py so they pass. List assumptions first. Do not change base.py or other adapters.
+
+**3. Input:**
+TopUpNet mock (mock_billers/topupnet/app.py), routes under /v1:
+- POST /v1/topup {"reference","phone","amount","callback_url"} -> 202 {"reference","status":"ACCEPTED"}; 422 T400 for bad input; 500 T500 in error mode; 503 in down mode.
+- GET /v1/topup/{reference} -> 200 {"reference","status":"ACCEPTED"|"SUCCESS"|"FAILED"} or 404 {"status":"NOT_FOUND"}.
+- Admin helpers: /admin/mode, /admin/outcome, /admin/duplicate, /admin/flush, /admin/reset. The mock sends the callback JSON {"reference","status":"success"|"failed"}.
+
+Mapping rules:
+- inquiry(service_code, inputs): TopUpNet has no live inquiry. Validate inputs["phone"] (non-empty) and inputs["amount"] (a string, finite Decimal > 0), remember the phone, return BillInquiry(amount). Invalid input raises BillerError. No HTTP call.
+- pay(biller_reference, amount): needs the remembered phone (else BillerError, nothing sent). POST /v1/topup with the amount as a string with 2 decimals and callback_url from the TOPUPNET_CALLBACK_URL environment variable. 202 ACCEPTED gives ACCEPTED_PENDING (never CONFIRMED). 422 gives REFUSED with error_code and message. Timeout, connection error, 5xx or unusable body gives TIMEOUT.
+- query_status(biller_reference): SUCCESS gives CONFIRMED, FAILED gives REFUSED, 404 gives NOT_FOUND. ACCEPTED (still pending), timeout, 5xx or unusable body raises BillerError.
+- handle_callback(payload): {"reference","status":"success"|"failed"} returns (reference, CONFIRMED or REFUSED). Anything else raises BillerError. It makes no HTTP call and keeps no state, so duplicates are handled by the caller.
+- Config: TOPUPNET_BASE_URL, BILLER_TIMEOUT_SECONDS (default 10), TOPUPNET_CALLBACK_URL, plus a topupnet_client() function like aquaco_client().
+
+**4. Constraints:**
+- Decimal only, never float. Same test approach as the AquaCo tests (in-process transport and MockTransport stubs). Tests use the mock's /admin/flush with a fake send_callback so no real network is used.
+- Files: app/biller_integration/topupnet.py and tests/tests/biller_integration/test_topupnet_adapter.py. No __init__.py in tests.
+- No payment-state names, no database code, no extra classes.
+
+**5. Expected output:** (1) Assumptions (max 5). (2) The TEST file. (3) topupnet.py. (4) The run command. Then a table: Requirement | Test that covers it.
