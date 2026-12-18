@@ -654,6 +654,11 @@ class PaymentService:
             if record is None:
                 raise KeyError(resolved_id or biller_ref or "")
             if record.state in _TERMINAL_STATES:
+                logger.info(
+                    "Ignoring duplicate callback for payment %s: already %s",
+                    record.payment_id,
+                    record.state,
+                )
                 return record
             return self._apply_biller_outcome(record, parsed)
 
