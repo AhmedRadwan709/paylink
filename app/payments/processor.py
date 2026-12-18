@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -9,6 +10,8 @@ from decimal import Decimal
 from enum import StrEnum
 from types import SimpleNamespace
 from typing import Any, Protocol
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentState(StrEnum):
