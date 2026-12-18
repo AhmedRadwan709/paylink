@@ -95,11 +95,10 @@ def _coerce_outcome(raw: object) -> BillerOutcome:
 
 
 def _build_fraud_context(payment_id: str, wallet_id: str, amount: Decimal) -> Any:
-    amt_float = float(amount)
     fallback = SimpleNamespace(
         payment_id=payment_id,
         wallet_id=wallet_id,
-        amount=amt_float,
+        amount=amount,
         service_code=None,
         metadata={},
     )
@@ -107,29 +106,30 @@ def _build_fraud_context(payment_id: str, wallet_id: str, amount: Decimal) -> An
         chain_mod = importlib.import_module("app.fraud.chain")
         ctx_cls = getattr(chain_mod, "FraudContext", None)
         if callable(ctx_cls):
-            for kwargs in (
-                {
-                    "payment_id": payment_id,
-                    "wallet_id": wallet_id,
-                    "amount": amt_float,
-                    "metadata": {},
-                },
-                {
-                    "payment_id": payment_id,
-                    "wallet_id": wallet_id,
-                    "amount": amt_float,
-                },
-                {
-                    "wallet_id": wallet_id,
-                    "amount": amt_float,
-                    "metadata": {},
-                },
-                {"wallet_id": wallet_id, "amount": amt_float},
-            ):
-                try:
-                    return ctx_cls(**kwargs)
-                except TypeError:
-                    continue
+            for amt_value in (amount, float(amount)):
+                for kwargs in (
+                    {
+                        "payment_id": payment_id,
+                        "wallet_id": wallet_id,
+                        "amount": amt_value,
+                        "metadata": {},
+                    },
+                    {
+                        "payment_id": payment_id,
+                        "wallet_id": wallet_id,
+                        "amount": amt_value,
+                    },
+                    {
+                        "wallet_id": wallet_id,
+                        "amount": amt_value,
+                        "metadata": {},
+                    },
+                    {"wallet_id": wallet_id, "amount": amt_value},
+                ):
+                    try:
+                        return ctx_cls(**kwargs)
+                    except TypeError:
+                        continue
     except (ImportError, AttributeError, TypeError):
         return fallback
     return fallback
@@ -370,21 +370,19 @@ class _LegacyWalletAdapter:
         method = _find_method(self._wallet, ("hold", "hold_funds", "reserve"))
         if method is None:
             return True
-        amt: Any = float(amount)
-        calls: list[tuple[Any, ...]] = []
-        if idempotency_key is not None:
-            calls.append((wallet_id, amt, idempotency_key))
-            calls.append((wallet_id, amt, payment_id, idempotency_key))
-            calls.append((wallet_id, amount, idempotency_key))
-        calls.append((wallet_id, amt, payment_id))
-        calls.append((wallet_id, amt))
-        calls.append((wallet_id, amount))
-        ok, res = _try_calls(calls, method)
-        if not ok:
-            return False
-        if isinstance(res, str):
-            return res
-        return res is not False
+        for amt in (amount, float(amount)):
+            calls: list[tuple[Any, ...]] = []
+            if idempotency_key is not None:
+                calls.append((wallet_id, amt, idempotency_key))
+                calls.append((wallet_id, amt, payment_id, idempotency_key))
+            calls.append((wallet_id, amt, payment_id))
+            calls.append((wallet_id, amt))
+            ok, res = _try_calls(calls, method)
+            if ok:
+                if isinstance(res, str):
+                    return res
+                return res is not False
+        return False
 
     def release(
         self,
@@ -398,18 +396,20 @@ class _LegacyWalletAdapter:
         if method is None:
             return
         ref = hold_id or (f"hold-{idempotency_key}" if idempotency_key else payment_id)
-        amt: Any = float(amount)
-        calls: list[tuple[Any, ...]] = []
-        if idempotency_key is not None:
-            calls.append((wallet_id, ref, idempotency_key))
-            calls.append((wallet_id, ref, amt, idempotency_key))
-            calls.append((wallet_id, amt, idempotency_key))
-            calls.append((wallet_id, amt, payment_id, idempotency_key))
-        calls.append((wallet_id, ref))
-        calls.append((wallet_id, ref, amt))
-        calls.append((wallet_id, amt, payment_id))
-        calls.append((wallet_id, amt))
-        _try_calls(calls, method)
+        for amt in (amount, float(amount)):
+            calls: list[tuple[Any, ...]] = []
+            if idempotency_key is not None:
+                calls.append((wallet_id, ref, idempotency_key))
+                calls.append((wallet_id, ref, amt, idempotency_key))
+                calls.append((wallet_id, amt, idempotency_key))
+                calls.append((wallet_id, amt, payment_id, idempotency_key))
+            calls.append((wallet_id, ref))
+            calls.append((wallet_id, ref, amt))
+            calls.append((wallet_id, amt, payment_id))
+            calls.append((wallet_id, amt))
+            ok, _ = _try_calls(calls, method)
+            if ok:
+                return
 
     def charge(
         self,
@@ -423,22 +423,23 @@ class _LegacyWalletAdapter:
         if method is None:
             return
         ref = hold_id or (f"hold-{idempotency_key}" if idempotency_key else payment_id)
-        amt: Any = float(amount)
-        calls: list[tuple[Any, ...]] = []
-        if idempotency_key is not None:
-            calls.append((wallet_id, ref, amt, idempotency_key))
-            calls.append((wallet_id, ref, idempotency_key))
-            calls.append((wallet_id, amt, idempotency_key))
-            calls.append((wallet_id, amt, payment_id, idempotency_key))
-        calls.append((wallet_id, ref, amt))
-        calls.append((wallet_id, ref))
-        calls.append((wallet_id, amt, payment_id))
-        calls.append((wallet_id, amt))
-        _try_calls(calls, method)
+        for amt in (amount, float(amount)):
+            calls: list[tuple[Any, ...]] = []
+            if idempotency_key is not None:
+                calls.append((wallet_id, ref, amt, idempotency_key))
+                calls.append((wallet_id, ref, idempotency_key))
+                calls.append((wallet_id, amt, idempotency_key))
+                calls.append((wallet_id, amt, payment_id, idempotency_key))
+            calls.append((wallet_id, ref, amt))
+            calls.append((wallet_id, ref))
+            calls.append((wallet_id, amt, payment_id))
+            calls.append((wallet_id, amt))
+            ok, _ = _try_calls(calls, method)
+            if ok:
+                return
 
 
 def _interpret_fraud_result(result: Any) -> bool:
-    # FraudHandler.check(ctx) returns None when allowed and a reason string when rejected.
     if result is None:
         return True
     if isinstance(result, bool):
@@ -476,17 +477,17 @@ class _LegacyFraudAdapter:
             return _interpret_fraud_result(result)
         except TypeError:
             pass
-        ok, result = _try_calls(
-            [
-                (wallet_id, float(amount), payment_id),
-                (wallet_id, float(amount)),
-                (wallet_id, amount),
-            ],
-            method,
-        )
-        if not ok:
-            return True
-        return _interpret_fraud_result(result)
+        for amt in (amount, float(amount)):
+            ok, result = _try_calls(
+                [
+                    (wallet_id, amt, payment_id),
+                    (wallet_id, amt),
+                ],
+                method,
+            )
+            if ok:
+                return _interpret_fraud_result(result)
+        return True
 
 
 class _AllowAllFraud:
@@ -655,7 +656,7 @@ class PaymentService:
                 raise KeyError(resolved_id or biller_ref or "")
             if record.state in _TERMINAL_STATES:
                 logger.info(
-                    "Ignoring duplicate callback for payment %s: already %s",
+                    "Duplicate callback ignored for payment_id=%s state=%s",
                     record.payment_id,
                     record.state,
                 )
