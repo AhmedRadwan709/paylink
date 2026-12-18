@@ -1,14 +1,13 @@
-import time
-from decimal import Decimal
 import hashlib
 import hmac
 import json
+import time
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
 
 from mock_billers.electroco.app import app, payments
-
 
 
 @pytest.fixture

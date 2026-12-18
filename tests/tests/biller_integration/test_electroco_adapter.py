@@ -155,7 +155,7 @@ def test_inquiry_without_secret_raises_and_sends_nothing(monkeypatch):
     ("amount", "piasters"),
     [
         (Decimal("350.00"), 35000),
-        (Decimal("350"), 35000),
+        (Decimal(350), 35000),
         (Decimal("350.5"), 35050),
         (Decimal("0.29"), 29),      # float 0.29 * 100 would give 28.999...
         (Decimal("19.99"), 1999),
