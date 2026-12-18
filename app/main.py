@@ -6,6 +6,8 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from pydantic import BaseModel, field_validator
 
 from app.accounts.api import router as accounts_router
+from app.biller_integration.base import BillerError
+from app.biller_integration.factory import get_adapter
 from app.payments.processor import PaymentService
 
 app = FastAPI(title="PayLink API")
@@ -49,18 +51,40 @@ def _serialize_record(record: Any) -> dict[str, Any]:
     }
 
 
+def _build_service_for_biller(biller_code: str) -> PaymentService:
+    normalized = biller_code.strip().lower()
+    try:
+        adapter = get_adapter(normalized)
+    except BillerError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Reuse the shared payment/wallet/idempotency stores while injecting the resolved adapter.
+    return PaymentService(
+        payments=payment_service.payments,
+        wallets=payment_service.wallets,
+        idempotency=payment_service.idempotency,
+        fraud=payment_service.fraud,
+        adapters={normalized: adapter, "default": adapter},
+    )
+
+
 @payments_router.post("", status_code=201)
 def create_payment(payload: CreatePaymentRequest) -> dict[str, Any]:
+    service_code = payload.biller_code.strip().lower()
+    service = _build_service_for_biller(service_code)
     payment_id = str(uuid4())
-    record = payment_service.process_payment(
-        payment_id=payment_id,
-        wallet_id=payload.wallet_id,
-        amount=Decimal(payload.amount),
-        idempotency_key=payload.idempotency_key,
-        payment_reference=payload.payment_reference,
-        biller_reference=payload.biller_reference,
-        service_code=payload.biller_code.strip().lower(),
-    )
+    try:
+        record = service.process_payment(
+            payment_id=payment_id,
+            wallet_id=payload.wallet_id,
+            amount=Decimal(payload.amount),
+            idempotency_key=payload.idempotency_key,
+            payment_reference=payload.payment_reference,
+            biller_reference=payload.biller_reference,
+            service_code=service_code,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _serialize_record(record)
 
 
