@@ -16,7 +16,6 @@ class PaymentState(StrEnum):
     FUNDS_HELD = "FUNDS_HELD"
     SENT_TO_BILLER = "SENT_TO_BILLER"
     COMPLETED = "COMPLETED"
-    CAPTURED = "CAPTURED"
     FAILED = "FAILED"
     UNKNOWN = "UNKNOWN"
     REJECTED = "REJECTED"
@@ -49,7 +48,6 @@ _ALLOWED_TRANSITIONS: dict[PaymentState, frozenset[PaymentState]] = {
     PaymentState.SENT_TO_BILLER: frozenset(
         {
             PaymentState.COMPLETED,
-            PaymentState.CAPTURED,
             PaymentState.FAILED,
             PaymentState.UNKNOWN,
         }
@@ -57,14 +55,12 @@ _ALLOWED_TRANSITIONS: dict[PaymentState, frozenset[PaymentState]] = {
     PaymentState.UNKNOWN: frozenset(
         {
             PaymentState.COMPLETED,
-            PaymentState.CAPTURED,
             PaymentState.FAILED,
             PaymentState.SENT_TO_BILLER,
         }
     ),
     PaymentState.FAILED: frozenset({PaymentState.REFUNDED}),
     PaymentState.COMPLETED: frozenset(),
-    PaymentState.CAPTURED: frozenset(),
     PaymentState.REJECTED: frozenset(),
     PaymentState.REFUNDED: frozenset(),
 }
@@ -72,7 +68,6 @@ _ALLOWED_TRANSITIONS: dict[PaymentState, frozenset[PaymentState]] = {
 _TERMINAL_STATES = frozenset(
     {
         PaymentState.COMPLETED,
-        PaymentState.CAPTURED,
         PaymentState.REJECTED,
         PaymentState.REFUNDED,
         PaymentState.FAILED,
@@ -691,7 +686,7 @@ class PaymentService:
                 record.idempotency_key,
                 record.hold_id,
             )
-            record.transition(PaymentState.CAPTURED)
+            record.transition(PaymentState.COMPLETED)
         elif outcome == BillerOutcome.REFUSED:
             record.transition(PaymentState.FAILED)
             self.wallets.release(
