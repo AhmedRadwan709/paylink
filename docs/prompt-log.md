@@ -65,6 +65,7 @@
 | 61 | 2026-12-18 | Amr | DevOps: update GitHub Actions to Node 24 | Claude (Opus) | See P61 below | Suggested updating actions/checkout from v4 to v5 and actions/setup-python from v5 to v6, the versions that run on Node 24, after GitHub warned that Node.js 20 is deprecated; noted from the release notes that self-hosted runners need version 2.327.1 or later. | Accepted, after checking: our runner is version 2.338.2, the change is three lines in ci.yml, and CI passed on PR #60 with the deploy job skipped as designed for pull requests. Kept for the demo video, where merging it shows the pipeline deploying. |
 | 62 | 2026-12-18 | Amr | Quality: commit the ruff configuration | Claude (Opus) | See P62 below | Found that no ruff config was committed, so CI ran ruff's default rules only while we used stricter rules locally; wrote ruff.toml with E4, E7, E9, F, UP, I, FURB and BLE, Python 3.11 as in the Dockerfile, and our packages as first-party for import sorting. | Fixed: a first check without a Python version passed only because ruff assumed an older Python; with 3.11 it flagged UP042 twice in app/biller_integration/base.py. Rejected changing those enums from (str, Enum) to StrEnum, because that changes what str() returns in another member's module, so UP042 is ignored with the reason written in the file. Verified: ruff check . passes with ruff 0.17.7. |
 | 63 | 2026-12-18 | Amr | Report: my sections | Claude (Opus) | See P63 below | Drafted my report sections: pipeline and local deployment with a flow diagram, test and coverage results with a TDD table, the deployment comparison, the Strategy pattern entry, and lessons about AI with counts from the prompt log. | Fixed: corrected the TDD table from my own screenshots (slice 1 passed 84 tests in CI, not 74 from a local run; added the commit ids for the red, green and cleanup steps), removed the author line, and picked 10 of my 20 screenshots so the team report stays within 15 pages. Checked the prompt-log counts: 52 entries, 20 accepted, 29 fixed, 3 where the first answer was wrong. |
+| 64 | 2026-12-18 | Youssef | Code: ElectroCo API v2 change | Claude (sonnet5.5) | See P-EV1 below | Added /v2 routes to the ElectroCo mock next to the untouched /v1 routes (new field names, integer piasters, HMAC-SHA256 X-Signature header) and updated electroco.py to talk v2 with exact Decimal conversion between EGP and piasters | Accepted: the new tests failed first, then all passed. Checked that the amount conversion uses Decimal only, a fractional piaster raises BillerError, the secret comes from ELECTROCO_SECRET, and git diff --stat shows only ElectroCo files changed (base.py, factory.py, the other adapters and processor.py untouched). |
 
 ## Full prompts
 
@@ -1286,3 +1287,29 @@ Stage 1: write pytest tests. Stage 2: write app/biller_integration/factory.py. L
 **Output asked for:** One document with my sections, ready to export into the team report.
 
 ---
+
+### P-EV1: ElectroCo API v2 change
+
+**Context pasted before the prompt:** base.py, electroco.py, test_electroco_adapter.py and mock_billers/electroco/app.py.
+
+**1. Context / Role:** You are a senior Python engineer on the PayLink bill-payment backend. ElectroCo announces API v2. The architecture must absorb it by changing ONLY the ElectroCo integration (electroco.py, its tests, the ElectroCo mock). base.py, the factory, the other adapters and Payment Processing must not change.
+
+**2. Task:** Stage 1: update the mock with /v2 routes next to the untouched /v1 routes, and update the adapter tests for v2. Stage 2: update electroco.py to talk v2 so the tests pass. List assumptions first.
+
+**3. Input:**
+v2 contract (JSON, under /v2):
+- POST /v2/inquiry {"meterNumber"} -> {"meterNumber","amountDuePiasters":35000,"currencyCode":"EGP"} (35000 piasters = 350.00 EGP)
+- POST /v2/pay {"paymentReference","amountPiasters":35000} -> {"paymentReference","state":"PAID"} or {"state":"REFUSED","errorCode":"E100","errorMessage":"payment refused"}
+- GET /v2/payments/{reference} -> {"paymentReference","state":"PAID"} or 404 {"state":"NOT_FOUND"}
+- Amounts are INTEGER piasters (100 piasters = 1 EGP).
+- Every request must be signed: header X-Signature = hex HMAC-SHA256 of the raw request body (for GET, of the request path) with the secret from ELECTROCO_SECRET. A missing or wrong signature returns 401.
+- Same modes as v1 (normal, slow, error, down, refuse) and the same /admin helpers.
+- The adapter keeps the same class, constructor and BillerAdapter behaviour and mapping rules as today. Only wire format, units and signing change. It still returns Decimal EGP.
+
+**4. Constraints:**
+- Convert EGP and piasters with Decimal only, exactly (no float). Reject an amount that is not a whole number of piasters with BillerError.
+- hmac and hashlib from the standard library only. The secret comes from configuration, never hard-coded.
+- v1 routes and tests of the mock stay as they are. Only these files change: mock_billers/electroco/app.py, app/biller_integration/electroco.py, tests/tests/mock_billers/test_electroco_mock.py (v2 additions) and tests/tests/biller_integration/test_electroco_adapter.py.
+- No new classes beyond what v2 needs.
+
+**5. Expected output:** (1) Assumptions (max 5). (2) The changed or added TEST parts. (3) The full changed app files. (4) The run command. Then a table: Requirement | Test that covers it.

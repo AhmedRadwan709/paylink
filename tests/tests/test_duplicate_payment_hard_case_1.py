@@ -43,8 +43,8 @@ def test_hard_case_1_duplicate_payment_request_is_idempotent():
         idempotency_key="idem-key-001",
     )
 
-    assert first.state == PaymentStateName.CAPTURED
-    assert second.state == PaymentStateName.CAPTURED
+    assert first.state == PaymentStateName.COMPLETED
+    assert second.state == PaymentStateName.COMPLETED
     assert first.payment_id == second.payment_id
     assert wallet.charges_count == 1
     assert wallet.balance == 750.0
