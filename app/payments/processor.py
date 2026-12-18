@@ -16,7 +16,6 @@ class PaymentState(StrEnum):
     FUNDS_HELD = "FUNDS_HELD"
     SENT_TO_BILLER = "SENT_TO_BILLER"
     COMPLETED = "COMPLETED"
-    CAPTURED = "CAPTURED"
     FAILED = "FAILED"
     UNKNOWN = "UNKNOWN"
     REJECTED = "REJECTED"
@@ -49,7 +48,6 @@ _ALLOWED_TRANSITIONS: dict[PaymentState, frozenset[PaymentState]] = {
     PaymentState.SENT_TO_BILLER: frozenset(
         {
             PaymentState.COMPLETED,
-            PaymentState.CAPTURED,
             PaymentState.FAILED,
             PaymentState.UNKNOWN,
         }
@@ -57,14 +55,12 @@ _ALLOWED_TRANSITIONS: dict[PaymentState, frozenset[PaymentState]] = {
     PaymentState.UNKNOWN: frozenset(
         {
             PaymentState.COMPLETED,
-            PaymentState.CAPTURED,
             PaymentState.FAILED,
             PaymentState.SENT_TO_BILLER,
         }
     ),
     PaymentState.FAILED: frozenset({PaymentState.REFUNDED}),
     PaymentState.COMPLETED: frozenset(),
-    PaymentState.CAPTURED: frozenset(),
     PaymentState.REJECTED: frozenset(),
     PaymentState.REFUNDED: frozenset(),
 }
@@ -72,7 +68,6 @@ _ALLOWED_TRANSITIONS: dict[PaymentState, frozenset[PaymentState]] = {
 _TERMINAL_STATES = frozenset(
     {
         PaymentState.COMPLETED,
-        PaymentState.CAPTURED,
         PaymentState.REJECTED,
         PaymentState.REFUNDED,
         PaymentState.FAILED,
@@ -97,11 +92,11 @@ def _coerce_outcome(raw: object) -> BillerOutcome:
 
 
 def _build_fraud_context(payment_id: str, wallet_id: str, amount: Decimal) -> Any:
-    amt_float = float(amount)
+    amt = _to_decimal(amount)
     fallback = SimpleNamespace(
         payment_id=payment_id,
         wallet_id=wallet_id,
-        amount=amt_float,
+        amount=amt,
         service_code=None,
         metadata={},
     )
@@ -113,20 +108,20 @@ def _build_fraud_context(payment_id: str, wallet_id: str, amount: Decimal) -> An
                 {
                     "payment_id": payment_id,
                     "wallet_id": wallet_id,
-                    "amount": amt_float,
+                    "amount": amt,
                     "metadata": {},
                 },
                 {
                     "payment_id": payment_id,
                     "wallet_id": wallet_id,
-                    "amount": amt_float,
+                    "amount": amt,
                 },
                 {
                     "wallet_id": wallet_id,
-                    "amount": amt_float,
+                    "amount": amt,
                     "metadata": {},
                 },
-                {"wallet_id": wallet_id, "amount": amt_float},
+                {"wallet_id": wallet_id, "amount": amt},
             ):
                 try:
                     return ctx_cls(**kwargs)
@@ -372,15 +367,13 @@ class _LegacyWalletAdapter:
         method = _find_method(self._wallet, ("hold", "hold_funds", "reserve"))
         if method is None:
             return True
-        amt: Any = float(amount)
+        amt = _to_decimal(amount)
         calls: list[tuple[Any, ...]] = []
         if idempotency_key is not None:
             calls.append((wallet_id, amt, idempotency_key))
             calls.append((wallet_id, amt, payment_id, idempotency_key))
-            calls.append((wallet_id, amount, idempotency_key))
         calls.append((wallet_id, amt, payment_id))
         calls.append((wallet_id, amt))
-        calls.append((wallet_id, amount))
         ok, res = _try_calls(calls, method)
         if not ok:
             return False
@@ -400,7 +393,7 @@ class _LegacyWalletAdapter:
         if method is None:
             return
         ref = hold_id or (f"hold-{idempotency_key}" if idempotency_key else payment_id)
-        amt: Any = float(amount)
+        amt = _to_decimal(amount)
         calls: list[tuple[Any, ...]] = []
         if idempotency_key is not None:
             calls.append((wallet_id, ref, idempotency_key))
@@ -425,7 +418,7 @@ class _LegacyWalletAdapter:
         if method is None:
             return
         ref = hold_id or (f"hold-{idempotency_key}" if idempotency_key else payment_id)
-        amt: Any = float(amount)
+        amt = _to_decimal(amount)
         calls: list[tuple[Any, ...]] = []
         if idempotency_key is not None:
             calls.append((wallet_id, ref, amt, idempotency_key))
@@ -472,7 +465,8 @@ class _LegacyFraudAdapter:
         )
         if method is None:
             return True
-        ctx = _build_fraud_context(payment_id or "", wallet_id, amount)
+        amt = _to_decimal(amount)
+        ctx = _build_fraud_context(payment_id or "", wallet_id, amt)
         try:
             result = method(ctx)
             return _interpret_fraud_result(result)
@@ -480,9 +474,8 @@ class _LegacyFraudAdapter:
             pass
         ok, result = _try_calls(
             [
-                (wallet_id, float(amount), payment_id),
-                (wallet_id, float(amount)),
-                (wallet_id, amount),
+                (wallet_id, amt, payment_id),
+                (wallet_id, amt),
             ],
             method,
         )
@@ -691,7 +684,7 @@ class PaymentService:
                 record.idempotency_key,
                 record.hold_id,
             )
-            record.transition(PaymentState.CAPTURED)
+            record.transition(PaymentState.COMPLETED)
         elif outcome == BillerOutcome.REFUSED:
             record.transition(PaymentState.FAILED)
             self.wallets.release(
