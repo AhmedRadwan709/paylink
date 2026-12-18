@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -9,6 +10,8 @@ from decimal import Decimal
 from enum import StrEnum
 from types import SimpleNamespace
 from typing import Any, Protocol
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentState(StrEnum):
@@ -651,6 +654,11 @@ class PaymentService:
             if record is None:
                 raise KeyError(resolved_id or biller_ref or "")
             if record.state in _TERMINAL_STATES:
+                logger.info(
+                    "Ignoring duplicate callback for payment %s: already %s",
+                    record.payment_id,
+                    record.state,
+                )
                 return record
             return self._apply_biller_outcome(record, parsed)
 
