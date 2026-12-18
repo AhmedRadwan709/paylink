@@ -1,4 +1,4 @@
-﻿services:
+services:
   db:
     image: postgres:16-alpine
     environment:
@@ -15,14 +15,61 @@
       timeout: 5s
       retries: 5
 
+  mock-electroco:
+    build: .
+    command: uvicorn mock_billers.electroco.app:app --host 0.0.0.0 --port 8001
+    environment:
+      # must equal the api's ELECTROCO_SECRET; override with a real one via env or .env
+      ELECTROCO_SECRET: ${ELECTROCO_SECRET:-dev-secret}
+      SLOW_SECONDS: "12"
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8001), 2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mock-aquaco:
+    build: .
+    command: uvicorn mock_billers.aquaco.app:app --host 0.0.0.0 --port 8002   # check module path
+    ports:
+      - "8002:8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8002), 2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mock-topupnet:
+    build: .
+    command: uvicorn mock_billers.topupnet.app:app --host 0.0.0.0 --port 8003   # check module path
+    ports:
+      - "8003:8003"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8003), 2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
     build: .
     ports:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql+psycopg2://paylink_user:paylink_password@db:5432/paylink_db
+      ELECTROCO_BASE_URL: http://mock-electroco:8001      # host only, no /v2
+      ELECTROCO_SECRET: ${ELECTROCO_SECRET:-dev-secret}
+      # AQUACO_BASE_URL: http://mock-aquaco:8002          # use your real variable names
+      # TOPUPNET_BASE_URL: http://mock-topupnet:8003
     depends_on:
       db:
+        condition: service_healthy
+      mock-electroco:
+        condition: service_healthy
+      mock-aquaco:
+        condition: service_healthy
+      mock-topupnet:
         condition: service_healthy
 
 volumes:
