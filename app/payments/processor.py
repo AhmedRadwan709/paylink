@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib
-import logging
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -10,8 +9,6 @@ from decimal import Decimal
 from enum import StrEnum
 from types import SimpleNamespace
 from typing import Any, Protocol
-
-logger = logging.getLogger(__name__)
 
 
 class PaymentState(StrEnum):
@@ -95,11 +92,10 @@ def _coerce_outcome(raw: object) -> BillerOutcome:
 
 
 def _build_fraud_context(payment_id: str, wallet_id: str, amount: Decimal) -> Any:
-    amt_float = float(amount)
     fallback = SimpleNamespace(
         payment_id=payment_id,
         wallet_id=wallet_id,
-        amount=amt_float,
+        amount=amount,
         service_code=None,
         metadata={},
     )
@@ -111,20 +107,20 @@ def _build_fraud_context(payment_id: str, wallet_id: str, amount: Decimal) -> An
                 {
                     "payment_id": payment_id,
                     "wallet_id": wallet_id,
-                    "amount": amt_float,
+                    "amount": amount,
                     "metadata": {},
                 },
                 {
                     "payment_id": payment_id,
                     "wallet_id": wallet_id,
-                    "amount": amt_float,
+                    "amount": amount,
                 },
                 {
                     "wallet_id": wallet_id,
-                    "amount": amt_float,
+                    "amount": amount,
                     "metadata": {},
                 },
-                {"wallet_id": wallet_id, "amount": amt_float},
+                {"wallet_id": wallet_id, "amount": amount},
             ):
                 try:
                     return ctx_cls(**kwargs)
@@ -654,11 +650,6 @@ class PaymentService:
             if record is None:
                 raise KeyError(resolved_id or biller_ref or "")
             if record.state in _TERMINAL_STATES:
-                logger.info(
-                    "Ignoring duplicate callback for payment %s: already %s",
-                    record.payment_id,
-                    record.state,
-                )
                 return record
             return self._apply_biller_outcome(record, parsed)
 
