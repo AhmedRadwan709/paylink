@@ -54,7 +54,8 @@
 | 50 | 2026-12-17 | Amr | Quality: hard-case tracker | Claude (Opus) | See P50 below | Wrote docs/hard-cases.md: the 8 hard cases from brief section 2.7 with their required outcome, automated test, owner and status, filling in only what was known (#1 and #4 have tests; #2, #3 and #6 are covered only at adapter or mock level) and marking the rest "to confirm". | Accepted, after checking that every test file named in the table exists in the test run (test_duplicate_payment_hard_case_1.py, test_wallet_concurrency.py, both adapter test files, test_topupnet_mock.py). Owners come from our task split. The table showed that 5 of the 8 cases still need an end-to-end test, so I asked the teammates in the pull request to update their rows. |
 | 51 | 2026-12-17 | Amr | DevOps: README run, tests, CI/CD and rollback | Claude (Opus) | See P51 below | Rewrote README.md: run with two commands (git clone and docker compose -f paylink/docker-compose.yml up --build), what to open, a short wallet example, how to run tests, what the pipeline does, rollback for the app (revert the pull request, the pipeline redeploys) and the database (back up, then alembic downgrade -1 before reverting the code), and the project layout. | Fixed, after testing the two commands on a fresh clone in a separate folder: the first try failed because my own database container already used port 5432, so I added a troubleshooting tip for "port is already allocated". Kept -f instead of cd so it stays two commands and works in PowerShell and bash. Checked the rollback order: the downgrade must run before the revert, because the revert removes the migration file the downgrade needs. Noticed that docker-compose.yml does not start the mock billers the brief asks for and flagged it to Youssef instead of claiming it in the README. Verified: new database, all 3 migrations applied, /health returned 200. |
 | 52 | 2026-12-17 | Amr | DevOps: deployment comparison | Claude (Opus) | See P52 below | Wrote docs/deployment-comparison.md comparing local (self-hosted runner), AWS Lightsail and DigitalOcean App Platform on monthly cost, scaling, availability, backups and risks, using current official pricing pages (Lightsail container from $7 and managed PostgreSQL from $15; DigitalOcean container from $5, managed PostgreSQL from $15, autoscaling only on dedicated plans), with the decision: local for the course, Lightsail for a real pilot. | Accepted, after checking that every price has an official source link and adding the date the prices were checked, because cloud prices change. Azure was considered first, but its pricing pages showed no prices without the calculator, so DigitalOcean was used as the second cloud. Added the risk that customer financial data would be stored outside Egypt, which matters for a payment system. |
-| 53 | 2026-12-18 | Youssef | Code: TopUpNet adapter | Claude (sonnet5.5) | See P-TA1 below | Tests first, then TopUpNetAdapter: no live inquiry (validation only), pay returns ACCEPTED_PENDING, handle_callback maps success and failed, query_status maps SUCCESS, FAILED and 404, Decimal-only money, config from environment variables | Fixed: CI lint (ruff FURB157) flagged Decimal("50") in the tests, which I changed to Decimal(50), the tests failed first (module not found), then all passed unchanged. Checked that pay never returns CONFIRMED, callbacks are stateless so the caller must ignore duplicates, and no float or state names are used. Known limitation: one adapter instance per payment is required, because the phone is remembered from inquiry. |
+| 53 | 2026-12-18 | Youssef | Code: TopUpNet adapter | Claude (sonnet5.5) | See P-TA1 below | Tests first, then TopUpNetAdapter: no live inquiry (validation only), pay returns ACCEPTED_PENDING, handle_callback maps success and failed, query_status maps SUCCESS, FAILED and 404, Decimal-only money, config from environment variables | Accepted: the tests failed first (module not found), then all passed unchanged. Checked that pay never returns CONFIRMED, callbacks are stateless so the caller must ignore duplicates, and no float or state names are used. Known limitation: one adapter instance per payment is required, because the phone is remembered from inquiry. |
+| 54 | 2026-12-18 | Youssef | Code: Biller Integration Factory | Claude (model) | See P-BF1 below | Tests first, then factory.py: plain dict registry, register_biller(code, builder), get_adapter() returns a new instance per call, rejects unknown or disabled billers, and loads enabled billers from ENABLED_BILLERS environment configuration. Tests use fake builders, monkeypatch environment variables, and register a dummy biller to prove extensibility without modifying the factory. | Pending: implementation and tests must be executed. Acceptance criteria include independent adapter instances, configuration-based enablement, BillerError handling, no real HTTP clients, and the ability to add a biller through one registry entry without changing existing factory code. |
 
 ## Full prompts
 
@@ -1155,3 +1156,30 @@ Mapping rules:
 - No payment-state names, no database code, no extra classes.
 
 **5. Expected output:** (1) Assumptions (max 5). (2) The TEST file. (3) topupnet.py. (4) The run command. Then a table: Requirement | Test that covers it.
+
+---
+
+### P-BF1: Biller Integration Factory
+
+**Context pasted before the prompt:** base.py, electroco.py, aquaco.py and topupnet.py.
+
+**1. Context / Role:**
+You are a senior Python engineer on the PayLink bill-payment backend. I need the Factory for the Biller Integration module. Payment Processing must get an adapter by biller code without knowing any biller class.
+
+**2. Task:**
+Stage 1: write pytest tests. Stage 2: write app/biller_integration/factory.py. List assumptions first. Do not change base.py or the adapters.
+
+**3. Input:**
+- Billers are registered by code: "electroco", "aquaco", "topupnet". Each has a builder function (electroco_client + ElectroCoAdapter, and so on).
+- get_adapter(biller_code) returns a NEW adapter instance on every call, because AquaCo and TopUpNet remember the account or phone from inquiry, so instances must not be shared between payments.
+- An unknown or disabled code raises BillerError.
+- The set of enabled billers comes from configuration (environment variable ENABLED_BILLERS, comma-separated, default all three), not from code.
+- Hard case 8: adding a new biller must touch only a new adapter file plus one registry entry and configuration. Prove it with a test that registers a dummy biller (a fake adapter class) through a register_biller(code, builder) function without editing the factory module's existing code.
+
+**4. Constraints:**
+- No payment-state names, no database code, no extra classes. Use a plain dict registry and functions.
+- Tests set the environment variables with monkeypatch and never build real HTTP clients (builders are replaced by fakes).
+- Files: app/biller_integration/factory.py and tests/tests/biller_integration/test_factory.py. No __init__.py in tests.
+
+**5. Expected Output:**
+(1) Assumptions (max 5). (2) The TEST file. (3) factory.py. (4) The run command. Then a table: Requirement | Test that covers it.
