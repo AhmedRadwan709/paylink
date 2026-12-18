@@ -62,6 +62,10 @@
 | 58 | 2026-12-18 | Ahmed | Testing: Broker | Gemini | See P58 below | Created `tests/tests/test_broker.py` covering `InMemoryBroker` publish/subscribe, unknown topics, and idempotency in `NotificationService` and `ReconciliationService`. | Accepted (pending push/verify): Addresses 0% coverage gap on `app/broker/` flagged in review. |
 | 59 | 2026-12-18 | Ahmed | PR & Coordination | Gemini | See P59 below | Finalized PR #56 description/checklist, updated `docs/prompt-log.md`, and coordinated with Youssef and Amr on remaining E2E hard cases (#2, #3, #5, #6, #7, #8). | Accepted: PR #56 CI checks passed green; cross-team E2E follow-ups tracked. |
 | 60 | 2026-12-18 | Ahmed | Defense Prep | Gemini | See P60 below | Prepared 20-minute architecture defense notes covering ADRs 0001–0003, `InMemoryBroker`, `ReconciliationService`, and `NotificationService`. | Accepted: Ready for oral review and architecture Q&A. |
+| 61 | 2026-12-18 | Amr | DevOps: update GitHub Actions to Node 24 | Claude (Opus) | See P61 below | Suggested updating actions/checkout from v4 to v5 and actions/setup-python from v5 to v6, the versions that run on Node 24, after GitHub warned that Node.js 20 is deprecated; noted from the release notes that self-hosted runners need version 2.327.1 or later. | Accepted, after checking: our runner is version 2.338.2, the change is three lines in ci.yml, and CI passed on PR #60 with the deploy job skipped as designed for pull requests. Kept for the demo video, where merging it shows the pipeline deploying. |
+| 62 | 2026-12-18 | Amr | Quality: commit the ruff configuration | Claude (Opus) | See P62 below | Found that no ruff config was committed, so CI ran ruff's default rules only while we used stricter rules locally; wrote ruff.toml with E4, E7, E9, F, UP, I, FURB and BLE, Python 3.11 as in the Dockerfile, and our packages as first-party for import sorting. | Fixed: a first check without a Python version passed only because ruff assumed an older Python; with 3.11 it flagged UP042 twice in app/biller_integration/base.py. Rejected changing those enums from (str, Enum) to StrEnum, because that changes what str() returns in another member's module, so UP042 is ignored with the reason written in the file. Verified: ruff check . passes with ruff 0.17.7. |
+| 63 | 2026-12-18 | Amr | Report: my sections | Claude (Opus) | See P63 below | Drafted my report sections: pipeline and local deployment with a flow diagram, test and coverage results with a TDD table, the deployment comparison, the Strategy pattern entry, and lessons about AI with counts from the prompt log. | Fixed: corrected the TDD table from my own screenshots (slice 1 passed 84 tests in CI, not 74 from a local run; added the commit ids for the red, green and cleanup steps), removed the author line, and picked 10 of my 20 screenshots so the team report stays within 15 pages. Checked the prompt-log counts: 52 entries, 20 accepted, 29 fixed, 3 where the first answer was wrong. |
+| 64 | 2026-12-18 | Amr | Quality: review of main against the brief | Claude (Opus) | See P64 below | Reviewed a copy of main against the Phase 2 list: found no payment route in the API and no mock billers in docker-compose, pattern notes for only 1 of 5 patterns, ADRs on the wrong topics without compared options, no ElectroCo v2 change, no test for hard cases 5 and 7, float money and an extra CAPTURED state in processor.py. | Accepted, after checking the findings myself in the running system (/docs shows only the wallet routes and /health) and in the repository; sent the list to the team with an owner for each item, since these modules are not mine. |
 
 ## Full prompts
 
@@ -1250,3 +1254,44 @@ Stage 1: write pytest tests. Stage 2: write app/biller_integration/factory.py. L
 
 **Outcome:** Prepared defense notes covering design rationale, failure modes, and idempotency guarantees.
 ````[cite: 3]
+
+
+---
+
+### P61: Update GitHub Actions to Node 24
+
+**Context:** Asked in a conversation with Claude, not as a structured prompt, so the request below is a summary. I gave the warning from our CI runs ("Node.js 20 is deprecated … actions/checkout@v4, actions/setup-python@v5") and our ci.yml.
+
+**Request (summarised):** Is this warning a problem, and what is the smallest change that fixes it without breaking the self-hosted runner?
+
+**Output asked for:** The exact lines to change in ci.yml.
+
+---
+
+### P62: Commit the ruff configuration
+
+**Context:** Asked in a conversation with Claude, not as a structured prompt, so the request below is a summary. I gave a copy of main, our ci.yml (which runs `ruff check .`) and the rule sets we use locally.
+
+**Request (summarised):** Make CI use the same lint rules as our local runs, without breaking the build on deadline day.
+
+**Output asked for:** A ruff.toml file, with the reason for each setting.
+
+---
+
+### P63: My report sections
+
+**Context:** Asked in a conversation with Claude, not as a structured prompt, so the request below is a summary. I gave the brief's report requirements (pipeline description, test and coverage results, pattern catalogue, lessons about AI with numbers from the prompt log), our prompt log, the deployment comparison and my evidence screenshots.
+
+**Request (summarised):** Draft the report sections for my role and modules, with the screenshots placed as figures.
+
+**Output asked for:** One document with my sections, ready to export into the team report.
+
+---
+
+### P64: Review of main against the brief
+
+**Context:** Asked in a conversation with Claude, not as a structured prompt, so the request below is a summary. I gave a zip of main, the last 80 commits and the brief's Phase 2 deliverables.
+
+**Request (summarised):** Check everything on main against the brief and list what is missing, who owns it and what to fix first.
+
+**Output asked for:** A checklist with a status and an owner for each brief item.
