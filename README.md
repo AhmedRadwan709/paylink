@@ -56,6 +56,47 @@ On Linux or macOS, activate with `source .venv/bin/activate` and set the variabl
 Without `TEST_DATABASE_URL`, database tests are **skipped** locally. In CI they can never be skipped.
 The test database name must end in `_test`; the tests refuse to run against any other database.
 
+## Biller integration
+
+Every biller sits behind one contract, `BillerAdapter` in `app/biller_integration/base.py`
+(`inquiry`, `pay`, `query_status`, `handle_callback`). Payment Processing only knows this
+contract, so a new biller or a new biller API version touches only `app/biller_integration`
+and configuration, never `base.py`, the factory or Payment Processing.
+
+| Biller | Style | Notes |
+|---|---|---|
+| ElectroCo | JSON over HTTP, v2 | Integer piasters, HMAC-signed requests, no callbacks |
+| AquaCo | XML over HTTP | Slow responses, refusals |
+| TopUpNet | Asynchronous | Callbacks, duplicate callbacks handled |
+
+### ElectroCo v2
+- The adapter keeps the same class and behaviour. Only the wire format changed.
+- Amounts: the adapter returns `Decimal` EGP. On the wire they are integer piasters
+  (100 piasters = 1 EGP). An amount that is not a whole number of piasters raises `BillerError`.
+- Signing: every request carries `X-Signature`, the hex HMAC-SHA256 of the raw body
+  (for GET, of the request path). A missing or wrong signature gets a 401 from the biller.
+- A timeout on `pay` is reported as `TIMEOUT` (outcome unknown), never as a failure.
+
+| Variable | Meaning |
+|---|---|
+| `ELECTROCO_BASE_URL` | Host of ElectroCo, without `/v2` (the adapter adds the path) |
+| `ELECTROCO_SECRET` | HMAC signing secret issued by ElectroCo. Never commit it. |
+| `BILLER_TIMEOUT_SECONDS` | HTTP timeout, default `10` |
+
+### Run a mock biller by hand
+```powershell
+$env:ELECTROCO_SECRET = "dev-secret"
+python -m uvicorn mock_billers.electroco.app:app --port 8001
+```
+Switch behaviour with `POST /admin/mode` and a body such as `{"mode": "refuse"}`.
+Modes: `normal`, `slow`, `error`, `down`, `refuse`. `POST /admin/reset` clears everything.
+`SLOW_SECONDS` sets the delay used by `slow` mode.
+
+### Run the biller tests
+```powershell
+python -m pytest tests/tests/biller_integration tests/tests/mock_billers -v
+```
+
 ## CI/CD
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`:
@@ -102,8 +143,8 @@ the backup instead.
 | `app/fees` | Fee rules (Strategy pattern), promotions, commissions |
 | `app/payments` | Payment processing (State pattern) |
 | `app/fraud` | Fraud checks (Chain of Responsibility) |
-| `app/biller_integration` | Biller adapters (ElectroCo, AquaCo) |
+| `app/biller_integration` | Adapter contract (`base.py`), biller catalog, factory, and the ElectroCo, AquaCo and TopUpNet adapters |
 | `app/broker` | Event bus, notifications, reconciliation |
-| `mock_billers/` | Mock ElectroCo, AquaCo and TopUpNet servers for testing |
+| `mock_billers/` | Mock ElectroCo (v1 and v2), AquaCo and TopUpNet servers for testing |
 | `migrations/` | Alembic database migrations |
 | `docs/` | Requirements, ADRs, design patterns, hard-case tracker, deployment comparison, prompt log |
