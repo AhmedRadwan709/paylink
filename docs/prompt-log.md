@@ -68,6 +68,7 @@
 | 64 | 2026-12-18 | Youssef | Code: ElectroCo API v2 change | Claude (sonnet5.5) | See P-EV1 below | Added /v2 routes to the ElectroCo mock next to the untouched /v1 routes (new field names, integer piasters, HMAC-SHA256 X-Signature header) and updated electroco.py to talk v2 with exact Decimal conversion between EGP and piasters | Accepted: the new tests failed first, then all passed. Checked that the amount conversion uses Decimal only, a fractional piaster raises BillerError, the secret comes from ELECTROCO_SECRET, and git diff --stat shows only ElectroCo files changed (base.py, factory.py, the other adapters and processor.py untouched). |
 | 65 | 2026-12-18 | Youssef | Docs: Adapter and Factory pattern notes | Claude (sonnet5.5) | See P-PN1 below | Two pattern notes (adapter.md, factory.md) in the same eight sections as the Strategy note, with every fact I could not know left as a [bracket] | Fixed: the first draft was in docs/design-patterns/ and was not in the structure of the existing Strategy note, so I pasted that note and asked for the same structure. The AI also left the real prompts, verdicts and commit hashes as brackets instead of inventing them, which was correct. |
 | 66 | 2026-12-18 | Youssef | Docs: Adapter and Factory pattern notes (fill the brackets) | Claude (sonnet5.5) | See P-PN2 below | Both notes completed from my real factory.py, adapter heads, prompt-log entries and git history, with a critique table per pattern | Fixed: I checked each statement against my code and log before committing. I corrected the folder to docs/patterns/ and set the entry 54 verdict. Two critique points (unclosed HTTP clients, stateful adapters) come from reading my own code, and I kept them because I can explain them at the discussion. Section 6 of adapter.md was cut off when pasted, so I asked for it again. |
+| 67 | 2026-12-18 | Amr | Quality: hard-case tracker update | Claude (Opus) | See P67 below | Checked every hard case against the tests and code on main and updated docs/hard-cases.md: 6 of 8 have a passing automated test (#1, #2, #3, #4, #6, #8); #5 and #7 have code but no test. | Fixed: the first update marked #2, #3 and #6 as adapter-only; after the team merged test_hard_cases_2_3_6.py I re-checked the tests and changed them to passing, noting that the customer message (#2) and the SMS (#3) are not asserted. Marked #5 and #7 as code without a test instead of passing, because no test exercises them. |
 
 ## Full prompts
 
@@ -1340,3 +1341,14 @@ v2 contract (JSON, under /v2):
 **Context pasted before the prompt:** none new in the chat. Sent after P-PN1, with my real material pasted: `factory.py`, the top of `aquaco.py` and `topupnet.py`, my prompt-log entries for the adapters and the factory, and `git log --oneline --reverse` for `app/biller_integration`.
 
 Fill the brackets in both notes using only the code, prompt-log entries and git history I pasted. Keep a [bracket] for anything those do not show. Put the notes in `docs/patterns/` next to the other pattern notes. Write the critique tables from my real verdicts, and add problems you can see in my code, such as resources that are never closed or adapters that keep state between calls.
+
+
+---
+
+### P67: Hard-case tracker update
+
+**Context:** Asked in a conversation with Claude, not as a structured prompt, so the request below is a summary. I gave section 2.7 of the brief and copies of main before and after the team's hard-case tests were merged.
+
+**Request (summarised):** Check each hard case against the exact outcome in the brief and the tests and code on main, and give the honest status for each.
+
+**Output asked for:** The updated tracker table.
